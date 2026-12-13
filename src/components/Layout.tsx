@@ -12,7 +12,7 @@ const NAV = [
 ] as const;
 
 function navClass({ isActive }: { isActive: boolean }) {
-  return `rounded-full px-2.5 py-1 text-xs font-medium transition-colors sm:px-3 sm:py-1.5 sm:text-sm ${
+  return `whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3.5 sm:py-2 sm:text-sm ${
     isActive ? "bg-brand-soft text-brand-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
   }`;
 }
@@ -40,13 +40,17 @@ export default function Layout() {
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
           <NavLink to="/" className="shrink-0" aria-label="Enbi Home">
-            <EnbiLogo size={28} className="sm:hidden" />
-            <EnbiLogo size={36} className="hidden sm:inline-flex" />
+            <EnbiLogo
+              size={36}
+              showWordmark
+              className="gap-0 sm:gap-[0.675rem] [&_svg]:size-8 sm:[&_svg]:size-9"
+              wordmarkClassName="hidden sm:inline"
+            />
           </NavLink>
           <nav aria-label="Main" className="min-w-0 flex-1">
-            <ul className="flex flex-wrap items-center justify-center gap-0.5 sm:justify-start sm:gap-1">
+            <ul className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap sm:gap-2">
               {NAV.map((item) => (
-                <li key={item.to}>
+                <li key={item.to} className="shrink-0">
                   <NavLink to={item.to} end={item.end} className={navClass}>
                     {item.label}
                   </NavLink>

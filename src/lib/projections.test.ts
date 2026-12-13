@@ -1,58 +1,74 @@
 import { describe, expect, it } from "vitest";
-import { FINAL_TAX_BPS, SAVINGS_TIERS } from "../data/savings.ts";
-import { DEFAULT_PROJECTION_INPUTS, netYearlyMultiplier, projectCashflows } from "./projections.ts";
+import { FINAL_TAX_BPS } from "../data/savings.ts";
+import {
+  DEFAULT_PROJECTION_INPUTS,
+  monthlyInterestOn,
+  netEffectivePct,
+  netYearlyMultiplier,
+  projectCashflows,
+} from "./projections.ts";
 
 describe("netYearlyMultiplier", () => {
   it("applies the 20% final tax to the gross rate", () => {
-    const hysa = SAVINGS_TIERS.hysa.rateBps / 10_000;
-    expect(netYearlyMultiplier(SAVINGS_TIERS.hysa.rateBps)).toBeCloseTo(1 + hysa * (1 - FINAL_TAX_BPS / 10_000), 10);
+    expect(netYearlyMultiplier(350)).toBeCloseTo(1 + 0.035 * (1 - FINAL_TAX_BPS / 10_000), 10);
+    expect(netEffectivePct(350)).toBeCloseTo(2.8, 10);
+    expect(netEffectivePct(6.25)).toBeCloseTo(0.05, 10);
+  });
+});
+
+describe("monthlyInterestOn", () => {
+  it("matches Sandbox-style after-tax monthly interest for fractional bps", () => {
+    const balance = 1_200_000; // ₱12,000
+    expect(monthlyInterestOn(balance, 6.25)).toBe(
+      Math.floor((balance * 6.25 * (10_000 - FINAL_TAX_BPS)) / (12 * 10_000 * 10_000)),
+    );
+    expect(monthlyInterestOn(balance, 350)).toBeGreaterThan(monthlyInterestOn(balance, 6.25));
   });
 });
 
 describe("projectCashflows", () => {
-  it("matches a fixed 5-year scenario with known yearly steps", () => {
+  it("compounds monthly contributions and keeps HYSA ahead of traditional", () => {
     const series = projectCashflows({
-      starting: 0,
-      yearlyContribution: 1_200_000, // ₱12,000 / year
-      savingsPct: 25,
+      startingInvest: 0,
+      startingSavings: 0,
+      monthlyInvest: 100_000,
+      monthlySavings: 50_000,
       portfolioReturnPct: 10,
       years: 5,
-      hysaRateBps: 400,
-      traditionalRateBps: 25,
+      hysaRateBps: 350,
+      traditionalRateBps: 6.25,
     });
 
     expect(series.years).toHaveLength(6);
-    expect(series.years[0]).toEqual({ year: 0, portfolio: 0, hysa: 0, traditional: 0, deposited: 0 });
-
-    // Year 1: +₱9,000 invest → 10%, +₱3,000 savings → HYSA/bank net rates
-    const y1Invest = Math.round(900_000 * 1.1);
-    const y1Hysa = Math.round(300_000 * netYearlyMultiplier(400));
-    const y1Bank = Math.round(300_000 * netYearlyMultiplier(25));
-    expect(series.years[1]).toEqual({
-      year: 1,
-      portfolio: y1Invest,
-      hysa: y1Hysa,
-      traditional: y1Bank,
-      deposited: 1_200_000,
+    expect(series.years[0]).toEqual({
+      year: 0,
+      portfolio: 0,
+      hysa: 0,
+      traditional: 0,
+      investDeposited: 0,
+      savingsDeposited: 0,
     });
 
     expect(series.final.year).toBe(5);
-    expect(series.final.deposited).toBe(5 * 1_200_000);
-    expect(series.final.portfolio).toBeGreaterThan(series.final.hysa);
-    expect(series.final.hysa).toBeGreaterThan(series.final.traditional);
+    expect(series.final.investDeposited).toBe(5 * 12 * 100_000);
+    expect(series.final.savingsDeposited).toBe(5 * 12 * 50_000);
+    expect(series.final.portfolio).toBeGreaterThan(series.final.investDeposited);
+    expect(series.savings.hysaFinal).toBeGreaterThan(series.savings.traditionalFinal);
+    expect(series.savings.hysaAdvantage).toBe(series.savings.hysaFinal - series.savings.traditionalFinal);
+    expect(series.savings.hysaInterest).toBe(series.savings.hysaFinal - series.savings.deposited);
   });
 
-  it("splits the starting amount and never mutates defaults when called with empties", () => {
+  it("uses independent monthly amounts and leaves defaults untouched", () => {
     const series = projectCashflows({
-      starting: 100_000,
-      yearlyContribution: 0,
-      savingsPct: 40,
+      monthlyInvest: 200_000,
+      monthlySavings: 0,
       portfolioReturnPct: 0,
       years: 1,
     });
-    expect(series.years[0]?.portfolio).toBe(60_000);
-    expect(series.years[0]?.hysa).toBe(40_000);
-    expect(series.final.portfolio).toBe(60_000);
+    expect(series.final.portfolio).toBe(12 * 200_000);
+    expect(series.final.hysa).toBe(0);
     expect(DEFAULT_PROJECTION_INPUTS.years).toBe(5);
+    expect(DEFAULT_PROJECTION_INPUTS.hysaRateBps).toBe(350);
+    expect(DEFAULT_PROJECTION_INPUTS.traditionalRateBps).toBe(6.25);
   });
 });

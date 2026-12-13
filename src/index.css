@@ -192,6 +192,15 @@
     @apply pointer-events-none absolute rounded-full blur-3xl;
     background: radial-gradient(circle, var(--glow-2), transparent 70%);
   }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @keyframes ticker {

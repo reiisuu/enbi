@@ -14,9 +14,8 @@ web app. Phase 1 is a static MVP that runs entirely in the browser.
     the remainder). Track net worth and share an Enbi Recap. Savings earns
     monthly interest after the 20% final withholding tax (Traditional Bank
     0.25% a year or HYSA 4.0% a year).
-  - **Projections** — what-if yearly forecasts for portfolio vs. HYSA vs.
-    traditional bank. Sliders stay local to this tab and never change your
-    live wallets.
+  - **Projections** — monthly ₱ contribution what-ifs for portfolio growth and
+    HYSA vs. traditional bank (after 20% final tax). Local to this tab only.
 - `/market` Practice Market: fictional PSE-style stocks and REITs plus three
   funds. Buy whole shares of stocks and REITs, or any peso amount of a fund,
   with Brokerage Buying Power. Transfer cash from the Bank Account in the

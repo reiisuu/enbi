@@ -1,44 +1,75 @@
-import { FINAL_TAX_BPS, SAVINGS_TIERS } from "../data/savings.ts";
+import { FINAL_TAX_BPS } from "../data/savings.ts";
+
+/** Supported what-if horizons on the Projections tab. */
+export const PROJECTION_HORIZONS = [1, 3, 5, 10] as const;
+export type ProjectionHorizon = (typeof PROJECTION_HORIZONS)[number];
+
+/** Quick peso chips for monthly contribution fields (centavos). */
+export const MONTHLY_PRESETS = [100_000, 300_000, 500_000, 1_000_000] as const;
+
+/** Typical PH digital-bank HYSA base rates (bps before the 20% final tax). */
+export const HYSA_RATE_PRESETS = [300, 350, 400] as const;
 
 /** Inputs for the what-if Projections tab. All money values are centavos. */
 export interface ProjectionInputs {
-  /** Starting portfolio and savings principal, in centavos. */
-  starting: number;
-  /** Recurring contribution each year (sum of paydays), in centavos. */
-  yearlyContribution: number;
-  /** Percent of each contribution that goes to savings (0–100). Rest goes to investing. */
-  savingsPct: number;
-  /** Expected annual portfolio return before compounding, in percent (e.g. 8 = 8%). */
+  /** Optional starting nest egg for the investment curve, in centavos. */
+  startingInvest: number;
+  /** Optional starting nest egg for the savings comparison, in centavos. */
+  startingSavings: number;
+  /** Monthly amount routed to brokerage / investments, in centavos. */
+  monthlyInvest: number;
+  /** Monthly amount routed to savings (same for HYSA and traditional), in centavos. */
+  monthlySavings: number;
+  /** Expected annual portfolio return, in percent (e.g. 8 = 8%). */
   portfolioReturnPct: number;
   /** Horizon in whole years. */
-  years: number;
-  /** HYSA yearly rate before tax, in basis points. */
+  years: ProjectionHorizon;
+  /**
+   * HYSA yearly rate before tax, in basis points.
+   * Default 350 = 3.50% p.a. (≈2.80% net after 20% FWT).
+   */
   hysaRateBps: number;
-  /** Traditional bank yearly rate before tax, in basis points. */
+  /**
+   * Traditional bank yearly rate before tax, in basis points (may be fractional).
+   * Default 6.25 = 0.0625% p.a. (≈0.05% net after 20% FWT).
+   */
   traditionalRateBps: number;
 }
 
-export interface ProjectionYear {
+export interface ProjectionPoint {
   year: number;
   portfolio: number;
   hysa: number;
   traditional: number;
+  investDeposited: number;
+  savingsDeposited: number;
+}
+
+export interface SavingsComparison {
   deposited: number;
+  hysaFinal: number;
+  traditionalFinal: number;
+  hysaInterest: number;
+  traditionalInterest: number;
+  hysaAdvantage: number;
 }
 
 export interface ProjectionSeries {
-  years: ProjectionYear[];
-  final: ProjectionYear;
+  years: ProjectionPoint[];
+  final: ProjectionPoint;
+  savings: SavingsComparison;
+  portfolioInterest: number;
 }
 
 export const DEFAULT_PROJECTION_INPUTS: ProjectionInputs = {
-  starting: 0,
-  yearlyContribution: 24 * 100_000, // ₱1,000 twice a month for a year
-  savingsPct: 30,
+  startingInvest: 0,
+  startingSavings: 0,
+  monthlyInvest: 500_000, // ₱5,000 / mo
+  monthlySavings: 300_000, // ₱3,000 / mo
   portfolioReturnPct: 8,
   years: 5,
-  hysaRateBps: SAVINGS_TIERS.hysa.rateBps,
-  traditionalRateBps: SAVINGS_TIERS.traditional.rateBps,
+  hysaRateBps: 350,
+  traditionalRateBps: 6.25,
 };
 
 /** Net yearly multiplier after the 20% final withholding tax on bank interest. */
@@ -47,14 +78,14 @@ export function netYearlyMultiplier(rateBps: number): number {
   return 1 + gross * (1 - FINAL_TAX_BPS / 10_000);
 }
 
-function clampPct(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, Math.round(value)));
+/** Net effective annual percent after 20% FWT (e.g. 350 bps → 2.8). */
+export function netEffectivePct(rateBps: number): number {
+  return (rateBps / 100) * (1 - FINAL_TAX_BPS / 10_000);
 }
 
-function clampYears(value: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return Math.min(40, Math.max(1, Math.round(value)));
+function clampHorizon(value: number): ProjectionHorizon {
+  if ((PROJECTION_HORIZONS as readonly number[]).includes(value)) return value as ProjectionHorizon;
+  return DEFAULT_PROJECTION_INPUTS.years;
 }
 
 function nonNeg(value: number): number {
@@ -62,51 +93,95 @@ function nonNeg(value: number): number {
   return Math.floor(value);
 }
 
+function nonNegRate(value: number, fallback: number): number {
+  if (!Number.isFinite(value) || value < 0) return fallback;
+  return value;
+}
+
 export function normalizeProjectionInputs(raw: Partial<ProjectionInputs>): ProjectionInputs {
   return {
-    starting: nonNeg(raw.starting ?? DEFAULT_PROJECTION_INPUTS.starting),
-    yearlyContribution: nonNeg(raw.yearlyContribution ?? DEFAULT_PROJECTION_INPUTS.yearlyContribution),
-    savingsPct: clampPct(raw.savingsPct ?? DEFAULT_PROJECTION_INPUTS.savingsPct),
-    portfolioReturnPct: Number.isFinite(raw.portfolioReturnPct) ? Math.min(30, Math.max(0, raw.portfolioReturnPct as number)) : DEFAULT_PROJECTION_INPUTS.portfolioReturnPct,
-    years: clampYears(raw.years ?? DEFAULT_PROJECTION_INPUTS.years),
-    hysaRateBps: Number.isFinite(raw.hysaRateBps) ? Math.max(0, Math.round(raw.hysaRateBps as number)) : DEFAULT_PROJECTION_INPUTS.hysaRateBps,
-    traditionalRateBps: Number.isFinite(raw.traditionalRateBps)
-      ? Math.max(0, Math.round(raw.traditionalRateBps as number))
-      : DEFAULT_PROJECTION_INPUTS.traditionalRateBps,
+    startingInvest: nonNeg(raw.startingInvest ?? DEFAULT_PROJECTION_INPUTS.startingInvest),
+    startingSavings: nonNeg(raw.startingSavings ?? DEFAULT_PROJECTION_INPUTS.startingSavings),
+    monthlyInvest: nonNeg(raw.monthlyInvest ?? DEFAULT_PROJECTION_INPUTS.monthlyInvest),
+    monthlySavings: nonNeg(raw.monthlySavings ?? DEFAULT_PROJECTION_INPUTS.monthlySavings),
+    portfolioReturnPct: Number.isFinite(raw.portfolioReturnPct)
+      ? Math.min(30, Math.max(0, raw.portfolioReturnPct as number))
+      : DEFAULT_PROJECTION_INPUTS.portfolioReturnPct,
+    years: clampHorizon(raw.years ?? DEFAULT_PROJECTION_INPUTS.years),
+    hysaRateBps: nonNegRate(raw.hysaRateBps as number, DEFAULT_PROJECTION_INPUTS.hysaRateBps),
+    traditionalRateBps: nonNegRate(raw.traditionalRateBps as number, DEFAULT_PROJECTION_INPUTS.traditionalRateBps),
   };
 }
 
+/** One month of interest after 20% FWT, matching Sandbox integer-centavo style. */
+export function monthlyInterestOn(balance: number, rateBps: number): number {
+  if (balance <= 0 || rateBps <= 0) return 0;
+  return Math.floor((balance * rateBps * (10_000 - FINAL_TAX_BPS)) / (12 * 10_000 * 10_000));
+}
+
+function monthlyPortfolioGain(balance: number, annualPct: number): number {
+  if (balance <= 0 || annualPct <= 0) return 0;
+  return Math.floor((balance * annualPct) / (100 * 12));
+}
+
 /**
- * Yearly compound projection.
- * Contribution is applied at the start of each year, then interest/return compounds once.
- * Starting amount is split by savingsPct the same way as yearly contributions.
+ * Monthly contribution projection.
+ * Each month: add the contribution, then apply one month of net interest / return.
+ * Chart series keep yearly snapshots (plus the starting point).
  */
-export function projectCashflows(raw: Partial<ProjectionInputs>): ProjectionSeries {
+export function projectCashflows(raw: Partial<ProjectionInputs> = {}): ProjectionSeries {
   const inputs = normalizeProjectionInputs(raw);
-  const savingsShare = inputs.savingsPct / 100;
-  const investShare = 1 - savingsShare;
-  const portfolioMult = 1 + inputs.portfolioReturnPct / 100;
-  const hysaMult = netYearlyMultiplier(inputs.hysaRateBps);
-  const bankMult = netYearlyMultiplier(inputs.traditionalRateBps);
+  const months = inputs.years * 12;
 
-  let portfolio = Math.round(inputs.starting * investShare);
-  let hysa = Math.round(inputs.starting * savingsShare);
-  let traditional = Math.round(inputs.starting * savingsShare);
-  let deposited = inputs.starting;
+  let portfolio = inputs.startingInvest;
+  let hysa = inputs.startingSavings;
+  let traditional = inputs.startingSavings;
+  let investDeposited = inputs.startingInvest;
+  let savingsDeposited = inputs.startingSavings;
 
-  const years: ProjectionYear[] = [
-    { year: 0, portfolio, hysa, traditional, deposited },
+  const years: ProjectionPoint[] = [
+    { year: 0, portfolio, hysa, traditional, investDeposited, savingsDeposited },
   ];
 
-  for (let year = 1; year <= inputs.years; year++) {
-    const toSavings = Math.floor((inputs.yearlyContribution * inputs.savingsPct) / 100);
-    const toInvest = inputs.yearlyContribution - toSavings;
-    portfolio = Math.round((portfolio + toInvest) * portfolioMult);
-    hysa = Math.round((hysa + toSavings) * hysaMult);
-    traditional = Math.round((traditional + toSavings) * bankMult);
-    deposited += inputs.yearlyContribution;
-    years.push({ year, portfolio, hysa, traditional, deposited });
+  for (let month = 1; month <= months; month++) {
+    if (inputs.monthlyInvest > 0) {
+      portfolio += inputs.monthlyInvest;
+      investDeposited += inputs.monthlyInvest;
+    }
+    if (inputs.monthlySavings > 0) {
+      hysa += inputs.monthlySavings;
+      traditional += inputs.monthlySavings;
+      savingsDeposited += inputs.monthlySavings;
+    }
+
+    portfolio += monthlyPortfolioGain(portfolio, inputs.portfolioReturnPct);
+    hysa += monthlyInterestOn(hysa, inputs.hysaRateBps);
+    traditional += monthlyInterestOn(traditional, inputs.traditionalRateBps);
+
+    if (month % 12 === 0) {
+      years.push({
+        year: month / 12,
+        portfolio,
+        hysa,
+        traditional,
+        investDeposited,
+        savingsDeposited,
+      });
+    }
   }
 
-  return { years, final: years[years.length - 1]! };
+  const final = years[years.length - 1]!;
+  return {
+    years,
+    final,
+    savings: {
+      deposited: final.savingsDeposited,
+      hysaFinal: final.hysa,
+      traditionalFinal: final.traditional,
+      hysaInterest: final.hysa - final.savingsDeposited,
+      traditionalInterest: final.traditional - final.savingsDeposited,
+      hysaAdvantage: final.hysa - final.traditional,
+    },
+    portfolioInterest: final.portfolio - final.investDeposited,
+  };
 }

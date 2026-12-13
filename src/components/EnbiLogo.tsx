@@ -5,19 +5,38 @@ interface EnbiLogoProps {
   size?: number;
   /** Show the "Enbi" wordmark next to the icon (default: true). */
   showWordmark?: boolean;
+  /** Extra classes for the root (e.g. responsive SVG sizing). */
   className?: string;
+  /** Extra classes for the wordmark (e.g. `hidden sm:inline` for one DOM logo). */
+  wordmarkClassName?: string;
 }
 
 /** Three-bar wallet stack mark synced to Enbi theme CSS variables. */
-export default function EnbiLogo({ size = 40, showWordmark = true, className = "" }: EnbiLogoProps) {
+export default function EnbiLogo({
+  size = 40,
+  showWordmark = true,
+  className = "",
+  wordmarkClassName = "",
+}: EnbiLogoProps) {
   const uid = useId().replace(/:/g, "");
   const bgGradId = `enbi-bg-${uid}`;
   const primaryGradId = `enbi-primary-${uid}`;
   const secondaryGradId = `enbi-secondary-${uid}`;
 
+  const gapStyle = /\bgap-/.test(className) ? undefined : { gap: size * 0.3 };
+
   return (
-    <div className={`inline-flex items-center select-none ${className}`} style={{ gap: size * 0.3 }}>
-      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden={showWordmark ? true : undefined} aria-label={showWordmark ? undefined : "Enbi"}>
+    <div className={`inline-flex items-center select-none ${className}`} style={gapStyle}>
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden={showWordmark ? true : undefined}
+        aria-label={showWordmark ? undefined : "Enbi"}
+        className="shrink-0"
+      >
         <defs>
           <linearGradient id={bgGradId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="var(--surface, #0c1612)" />
@@ -49,7 +68,7 @@ export default function EnbiLogo({ size = 40, showWordmark = true, className = "
       </svg>
       {showWordmark && (
         <span
-          className="font-extrabold tracking-tight text-ink"
+          className={`font-extrabold tracking-tight text-ink ${wordmarkClassName}`}
           style={{ fontSize: size * 0.68, letterSpacing: "-0.035em", lineHeight: 1 }}
         >
           Enbi

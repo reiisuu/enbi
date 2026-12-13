@@ -48,5 +48,9 @@ export function isSavingsTier(value: unknown): value is SavingsTier {
 }
 
 export function formatRate(bps: number): string {
-  return `${(bps / 100).toFixed(bps % 100 === 0 ? 1 : 2)}% p.a.`;
+  if (!Number.isFinite(bps)) return "0% p.a.";
+  const pct = bps / 100;
+  if (Number.isInteger(bps) && bps % 100 === 0) return `${pct.toFixed(1)}% p.a.`;
+  if (Number.isInteger(bps)) return `${pct.toFixed(2)}% p.a.`;
+  return `${pct.toFixed(4).replace(/\.?0+$/, "")}% p.a.`;
 }
