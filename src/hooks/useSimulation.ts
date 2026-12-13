@@ -32,6 +32,7 @@ function subscribe(listener: Listener) {
 export const simulationActions = {
   nextDay: () => update(sim.nextDay),
   skipToPayday: () => update(sim.skipToPayday),
+  skipToDividendPayout: () => update(sim.skipToDividendPayout),
   collectPayday: () => update(sim.collectPayday),
   quickPayday: () => update(sim.quickPayday),
   setMode: (mode: sim.Mode) => update((state) => sim.setMode(state, mode)),

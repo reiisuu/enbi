@@ -156,6 +156,7 @@ export default function Simulate() {
                   state={state}
                   onNextDay={sim.nextDay}
                   onSkip={sim.skipToPayday}
+                  onSkipToDividend={sim.skipToDividendPayout}
                   onCollect={sim.collectPayday}
                   onQuick={sim.quickPayday}
                   onMode={sim.setMode}

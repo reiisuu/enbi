@@ -68,6 +68,13 @@ export function dividendPayoutsBetween(fromPayoutDay: number, toPayoutDay: numbe
   return found.sort((a, b) => a.payoutDay - b.payoutDay || a.exDay - b.exDay);
 }
 
+/** Earliest scheduled cash-dividend payout day with `payoutDay >= fromDay`. */
+export function nextDividendPayoutDay(fromDay: number): number | null {
+  const scanTo = fromDay + 400;
+  const found = dividendPayoutsBetween(fromDay, scanTo);
+  return found[0]?.payoutDay ?? null;
+}
+
 /** Next occurrence with payoutDay >= fromDay (or exDay still upcoming). */
 export function nextDividend(id: string, fromDay: number): DividendOccurrence | null {
   const policy = dividendPolicy(id);

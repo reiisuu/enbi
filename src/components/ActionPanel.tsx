@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeftRight, CircleHelp, HandCoins, Zap } from "lucide-react";
+import { ArrowLeftRight, CircleHelp, HandCoins, Landmark, Zap } from "lucide-react";
 import { formatRate, SAVINGS_SOURCES, SAVINGS_TIER_IDS, SAVINGS_TIERS, type SavingsTier } from "../data/savings.ts";
 import { formatLongDate, formatShortDate, isPayday } from "../lib/calendar.ts";
 import { formatPeso, parsePesoInput } from "../lib/format.ts";
 import {
   canAdvance,
   canCollectPayday,
+  canSkipToDividendPayout,
   canTransfer,
   currentDate,
+  nextDividendPayoutDate,
   nextPaydayDate,
   transferError,
   walletBalance,
@@ -21,6 +23,7 @@ interface Props {
   state: SimState;
   onNextDay: () => void;
   onSkip: () => void;
+  onSkipToDividend: () => void;
   onCollect: () => void;
   onQuick: () => void;
   onMode: (mode: Mode) => void;
@@ -52,6 +55,7 @@ export default function ActionPanel({
   state,
   onNextDay,
   onSkip,
+  onSkipToDividend,
   onCollect,
   onQuick,
   onMode,
@@ -67,7 +71,9 @@ export default function ActionPanel({
   const today = currentDate(state);
   const collectable = canCollectPayday(state);
   const advanceable = canAdvance(state);
+  const canSkipDividend = canSkipToDividendPayout(state);
   const nextPayday = nextPaydayDate(state);
+  const nextDividend = nextDividendPayoutDate(state);
   const available = walletBalance(state, from);
   const amount = parsePesoInput(text);
   const routeOk = canTransfer(from, to);
@@ -158,8 +164,21 @@ export default function ActionPanel({
               Skip Ahead
             </button>
           </div>
+          <button
+            type="button"
+            className="btn-secondary w-full py-2.5 text-sm"
+            onClick={onSkipToDividend}
+            disabled={!canSkipDividend}
+          >
+            <Landmark className="size-4" aria-hidden="true" />
+            {nextDividend
+              ? `Skip to Dividend Payout (${formatShortDate(nextDividend)})`
+              : "Skip to Dividend Payout"}
+          </button>
           <p className="min-h-5 text-xs text-ink-muted" aria-live="polite">
-            {isPayday(today) && collectable ? "Collect before advancing." : "\u00a0"}
+            {isPayday(today) && collectable
+              ? "Collect before advancing — or skip to dividend to auto-collect paydays."
+              : "\u00a0"}
           </p>
         </div>
       ) : (

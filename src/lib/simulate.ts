@@ -4,6 +4,7 @@ import {
   dividendLabel,
   dividendPayoutsBetween,
   isDividendId,
+  nextDividendPayoutDay,
   withholdDividendTax,
   type DividendId,
 } from "../data/dividends.ts";
@@ -461,6 +462,72 @@ export function nextPaydayDate(state: SimState): string {
 export function skipToPayday(state: SimState): SimState {
   if (!canAdvance(state)) return state;
   return snapshot(advanceTo(state, daysBetween(state.startDate, nextPaydayDate(state))));
+}
+
+/** First payday day-index on or after `fromDay`. */
+function firstPaydayOnOrAfter(startDate: string, fromDay: number): number {
+  const iso = dateForDay(fromDay, startDate);
+  if (isPayday(iso)) return fromDay;
+  return daysBetween(startDate, nextPaydayAfter(iso));
+}
+
+/** Payday day-indices in `[fromDay, toDay]` inclusive. */
+export function paydayDaysBetween(startDate: string, fromDay: number, toDay: number): number[] {
+  if (toDay < fromDay) return [];
+  const days: number[] = [];
+  let day = firstPaydayOnOrAfter(startDate, fromDay);
+  while (day <= toDay) {
+    days.push(day);
+    day = daysBetween(startDate, nextPaydayAfter(dateForDay(day, startDate)));
+  }
+  return days;
+}
+
+export function nextDividendPayoutDate(state: SimState): string | null {
+  const day = nextDividendPayoutDay(state.day + 1);
+  return day === null ? null : dateForDay(day, state.startDate);
+}
+
+export function canSkipToDividendPayout(state: SimState): boolean {
+  return state.mode === "realistic" && nextDividendPayoutDay(state.day + 1) !== null;
+}
+
+/**
+ * Jump to the next scheduled dividend payout day, auto-collecting every
+ * intervening payday (Auto-Invest split included) so balances and ledger
+ * match clicking through one by one. Guarantees at least one payday when
+ * the window to the next payout has none.
+ */
+export function skipToDividendPayout(state: SimState): SimState {
+  if (!canSkipToDividendPayout(state)) return state;
+
+  const targetPayout = nextDividendPayoutDay(state.day + 1);
+  if (targetPayout === null) return state;
+
+  let next = state;
+  let paydaysCollected = 0;
+
+  if (canCollectPayday(next)) {
+    next = deposit(next);
+    paydaysCollected += 1;
+  }
+
+  let paydayTargets = paydayDaysBetween(next.startDate, next.day + 1, targetPayout);
+  if (paydayTargets.length === 0 && paydaysCollected === 0) {
+    paydayTargets = [firstPaydayOnOrAfter(next.startDate, next.day + 1)];
+  }
+
+  for (const payDay of paydayTargets) {
+    if (next.day < payDay) next = advanceTo(next, payDay);
+    if (isPayday(currentDate(next)) && next.lastPaydayDay !== next.day) {
+      next = deposit(next);
+      paydaysCollected += 1;
+    }
+  }
+
+  if (next.day < targetPayout) next = advanceTo(next, targetPayout);
+
+  return snapshot(next);
 }
 
 export function quickPayday(state: SimState): SimState {

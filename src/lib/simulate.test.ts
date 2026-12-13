@@ -7,6 +7,7 @@ import {
   buy,
   buyFund,
   canAdvance,
+  canSkipToDividendPayout,
   canTransfer,
   collectPayday,
   costBasis,
@@ -27,6 +28,9 @@ import {
   monthStartsBetween,
   netWorth,
   nextDay,
+  nextDividendPayoutDate,
+  paydayDaysBetween,
+  paydaysCollected,
   quickPayday,
   rescaleAllocation,
   savingsDelta,
@@ -40,6 +44,7 @@ import {
   setPaydayAmount,
   setSavingsAmount,
   setSavingsTier,
+  skipToDividendPayout,
   skipToPayday,
   splitDeposit,
   clampPaydaySplit,
@@ -52,6 +57,7 @@ import {
   valueSeries,
   type SimState,
 } from "./simulate.ts";
+import { dividendPolicy } from "../data/dividends.ts";
 
 function quick(paydays: number, state: SimState = initState("ev-basics", DEFAULT_PAYDAY, "quick")): SimState {
   let next = state;
@@ -232,6 +238,108 @@ describe("quick mode", () => {
 
   it("gives the same output for the same input", () => {
     expect(quick(12)).toEqual(quick(12));
+  });
+});
+
+describe("skip to dividend payout", () => {
+  it("is available in realistic mode and names the next payout date", () => {
+    const state = initState();
+    expect(canSkipToDividendPayout(state)).toBe(true);
+    expect(nextDividendPayoutDate(state)).toBe("2027-01-19");
+    expect(canSkipToDividendPayout(setMode(state, "quick"))).toBe(false);
+    expect(skipToDividendPayout(setMode(state, "quick"))).toEqual(setMode(state, "quick"));
+  });
+
+  it("auto-collects intervening paydays with the Auto-Invest split and lands on payout day", () => {
+    const anit = dividendPolicy("ANIT")!;
+    const payoutDay = anit.firstExDay + anit.payoutLagDays;
+    expect(paydayDaysBetween(START_DATE, 1, payoutDay)).toEqual([14]);
+
+    let state = setAutoInvest(initState("ev-basics", DEFAULT_PAYDAY, "realistic"), true);
+    state = setSavingsAmount(state, 20_000);
+    state = setBrokerageAmount(state, 40_000);
+    const split = clampPaydaySplit(DEFAULT_PAYDAY, 20_000, 40_000);
+
+    state = skipToDividendPayout(state);
+    expect(state.day).toBe(payoutDay);
+    expect(paydaysCollected(state)).toBe(1);
+    expect(state.bankBalance).toBe(split.bank);
+    expect(state.savingsBalance).toBe(split.savings);
+    expect(state.investingCash).toBe(split.brokerage);
+    expect(state.ledger.filter((entry) => entry.kind === "payday")).toEqual([
+      { kind: "payday", day: 14, amount: DEFAULT_PAYDAY },
+    ]);
+    expect(state.ledger.filter((entry) => entry.kind === "transfer")).toEqual([
+      { kind: "transfer", day: 14, from: "bank", to: "savings", amount: split.savings },
+      { kind: "transfer", day: 14, from: "bank", to: "investing", amount: split.brokerage },
+    ]);
+  });
+
+  it("credits holdings dividends after skipped paydays and matches manual click-through", () => {
+    const anit = dividendPolicy("ANIT")!;
+    const payoutDay = anit.firstExDay + anit.payoutLagDays;
+
+    let funded: SimState = {
+      ...initState("ev-basics", DEFAULT_PAYDAY, "realistic"),
+      autoInvest: true,
+      savingsAmount: 20_000,
+      brokerageAmount: 40_000,
+      investingCash: 1_000_000,
+      lastPaydayDay: 0,
+      history: [{ day: 0, netWorth: 1_000_000, deposited: 0 }],
+    };
+    funded = buy(funded, "ANIT", 50);
+
+    const skipped = skipToDividendPayout(funded);
+    expect(skipped.day).toBe(payoutDay);
+    expect(skipped.ledger.find((row) => row.kind === "dividend" && row.id === "ANIT")).toEqual({
+      kind: "dividend",
+      day: payoutDay,
+      id: "ANIT",
+      quantity: 50,
+      gross: 6_000,
+      tax: 600,
+      net: 5_400,
+    });
+
+    let manual = funded;
+    manual = collectPayday(skipToPayday(manual));
+    while (manual.day < payoutDay) {
+      if (canAdvance(manual)) manual = nextDay(manual);
+      else manual = collectPayday(manual);
+    }
+    expect(skipped.bankBalance).toBe(manual.bankBalance);
+    expect(skipped.savingsBalance).toBe(manual.savingsBalance);
+    expect(skipped.investingCash).toBe(manual.investingCash);
+    expect(skipped.ledger.filter((row) => row.kind === "payday")).toEqual(
+      manual.ledger.filter((row) => row.kind === "payday"),
+    );
+    expect(skipped.ledger.filter((row) => row.kind === "dividend")).toEqual(
+      manual.ledger.filter((row) => row.kind === "dividend"),
+    );
+  });
+
+  it("still processes at least one payday when none fall before the next payout", () => {
+    let state = collectPayday(skipToPayday(initState()));
+    expect(state.day).toBe(14);
+    expect(nextDividendPayoutDate(state)).toBe("2027-01-19");
+    expect(paydayDaysBetween(START_DATE, state.day + 1, 18)).toEqual([]);
+
+    state = setAutoInvest(state, true);
+    state = setSavingsAmount(state, 20_000);
+    state = setBrokerageAmount(state, 40_000);
+    const beforePaydays = paydaysCollected(state);
+    const split = clampPaydaySplit(DEFAULT_PAYDAY, 20_000, 40_000);
+
+    state = skipToDividendPayout(state);
+    expect(paydaysCollected(state)).toBe(beforePaydays + 1);
+    expect(state.day).toBe(29);
+    expect(state.ledger.some((row) => row.kind === "payday" && row.day === 29)).toBe(true);
+    expect(state.ledger.some((row) => row.kind === "transfer" && row.day === 29 && row.to === "savings")).toBe(true);
+    expect(state.ledger.some((row) => row.kind === "transfer" && row.day === 29 && row.to === "investing")).toBe(true);
+    expect(state.bankBalance).toBe(DEFAULT_PAYDAY + split.bank);
+    expect(state.savingsBalance).toBe(split.savings);
+    expect(state.investingCash).toBe(split.brokerage);
   });
 });
 
