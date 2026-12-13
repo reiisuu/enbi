@@ -36,25 +36,26 @@ const V1_STATE = JSON.stringify({
 
 describe("simulation storage", () => {
   it("uses the Enbi keys", () => {
-    expect(SIM_KEY).toBe("enbi:sim:v4");
-    expect(RECAP_KEY).toBe("enbi:recap:v4");
+    expect(SIM_KEY).toBe("enbi:sim:v5");
+    expect(RECAP_KEY).toBe("enbi:recap:v5");
     expect(ACADEMY_KEY).toBe("enbi:academy:v1");
     expect(THEME_KEY).toBe("enbi:theme");
   });
 
-  it("ignores data saved under the old Vestie and v3 keys", () => {
+  it("ignores data saved under the old Vestie and prior Enbi keys", () => {
     const state = quickPayday(initState("diversified", 100_000, "quick"));
     const fallback = initState();
     const legacy = memoryStore({
       "vestie:sim:v2": JSON.stringify(state),
       "enbi:sim:v3": JSON.stringify(state),
+      "enbi:sim:v4": JSON.stringify(state),
       "vestie:theme": "dark",
     });
     expect(loadSim(fallback, legacy)).toBe(fallback);
     expect(loadTheme(legacy)).toBe("system");
   });
 
-  it("round-trips a saved v4 state", () => {
+  it("round-trips a saved v5 state", () => {
     const store = memoryStore();
     const state = quickPayday(quickPayday(initState("diversified", 100_000, "quick")));
     expect(saveSim(state, store)).toBe(true);
@@ -66,13 +67,14 @@ describe("simulation storage", () => {
     expect(loadSim(fallback, memoryStore({ [SIM_KEY]: V1_STATE }))).toBe(fallback);
   });
 
-  it("ignores v3 data saved under the v4 key", () => {
+  it("ignores v4 data saved under the v5 key", () => {
     const fallback = initState();
     const paid = quickPayday(initState("diversified", 100_000, "quick"));
-    const { bankBalance, ...rest } = paid;
-    const v3 = { ...rest, version: 3, savingsPct: 30 };
-    expect(loadSim(fallback, memoryStore({ [SIM_KEY]: JSON.stringify(v3) }))).toBe(fallback);
-    void bankBalance;
+    const { savingsPct, brokeragePct, ...rest } = paid;
+    const v4 = { ...rest, version: 4 };
+    expect(loadSim(fallback, memoryStore({ [SIM_KEY]: JSON.stringify(v4) }))).toBe(fallback);
+    void savingsPct;
+    void brokeragePct;
   });
 
   it("falls back on corrupt JSON, a missing store, or a wrong shape", () => {

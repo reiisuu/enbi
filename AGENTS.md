@@ -46,21 +46,22 @@ All routes are declared in `src/App.tsx` and lazy-loaded inside `Layout`.
 
 ## State model
 
-One `SimState` (version 4, saved under `enbi:sim:v4`) backs both the
+One `SimState` (version 5, saved under `enbi:sim:v5`) backs both the
 Sandbox and the Market through `useSimulation`. Money is integer centavos;
 fund holdings are integer micro-units.
 
-- `bankBalance`: payroll / checking. Every payday credits 100% here.
+- `bankBalance`: payroll / checking. Every payday credits here first.
 - `savingsBalance`: protected savings. On the 1st of each month it earns
   one month of interest at the active `savingsTier` rate
   (`traditional` 0.25% or `hysa` 4.0% a year), after the 20% final
   withholding tax.
 - `investingCash`: Brokerage Buying Power. Spent on stocks, REITs, and
-  funds in `/market`, and by optional auto-invest.
+  funds in `/market`.
 - Transfers only go through the bank: `bank ↔ savings` and
   `bank ↔ investing`. There is no direct savings↔investing route.
-- With `autoInvest` on, each payday also spends **existing**
-  `investingCash` per `allocation` (never the new bank deposit).
+- With `autoInvest` on, each payday is split by `savingsPct` /
+  `brokeragePct` (bank keeps the remainder so shares sum to 100%). The
+  savings and brokerage shares are logged as bank→wallet transfers.
 - `savingsUnder(state, tier)` replays savings inflows (transfers into
   savings) at one tier, so the HYSA vs. traditional bank delta is
   derived, not stored.

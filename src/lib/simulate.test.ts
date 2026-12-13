@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FUND_IDS, PRESET_IDS, PRESETS } from "../data/funds.ts";
+import { PRESET_IDS, PRESETS } from "../data/funds.ts";
 import { daysBetween, START_DATE } from "./calendar.ts";
 import { priceOn } from "./prices.ts";
 import {
@@ -27,7 +27,6 @@ import {
   monthStartsBetween,
   netWorth,
   nextDay,
-  presetAllocation,
   quickPayday,
   rescaleAllocation,
   savingsDelta,
@@ -35,12 +34,15 @@ import {
   sell,
   sellFund,
   setAutoInvest,
+  setBrokeragePct,
   setFundAmount,
   setMode,
   setPaydayAmount,
+  setSavingsPct,
   setSavingsTier,
   skipToPayday,
   splitDeposit,
+  splitPayday,
   sum,
   tradeError,
   transfer,
@@ -233,36 +235,41 @@ describe("quick mode", () => {
   });
 });
 
-describe("auto-invest from Buying Power", () => {
-  it("spends only existing investingCash on payday, never the new bank deposit", () => {
-    let state = initState("ev-basics", DEFAULT_PAYDAY, "quick");
+describe("auto-invest payday split", () => {
+  it("splits payday into bank, savings, and brokerage and logs transfers", () => {
+    let state = setAutoInvest(initState("ev-basics", DEFAULT_PAYDAY, "quick"), true);
+    state = setSavingsPct(state, 20);
+    state = setBrokeragePct(state, 40);
+    const expected = splitPayday(DEFAULT_PAYDAY, 20, 40);
+    expect(expected.bank + expected.savings + expected.brokerage).toBe(DEFAULT_PAYDAY);
+
     state = quickPayday(state);
-    expect(state.bankBalance).toBe(DEFAULT_PAYDAY);
+    expect(state.bankBalance).toBe(expected.bank);
+    expect(state.savingsBalance).toBe(expected.savings);
+    expect(state.investingCash).toBe(expected.brokerage);
+    expect(state.ledger.filter((entry) => entry.kind === "transfer")).toEqual([
+      { kind: "transfer", day: state.day, from: "bank", to: "savings", amount: expected.savings },
+      { kind: "transfer", day: state.day, from: "bank", to: "investing", amount: expected.brokerage },
+    ]);
     expect(invested(state)).toBe(0);
-
-    state = transfer(state, "bank", "investing", 60_000);
-    state = {
-      ...state,
-      autoInvest: true,
-      allocation: presetAllocation("ev-basics", 60_000),
-    };
-    const cashBefore = state.investingCash;
-    expect(cashBefore).toBe(60_000);
-
-    state = quickPayday(state);
-    expect(state.bankBalance).toBe(DEFAULT_PAYDAY + (DEFAULT_PAYDAY - 60_000));
-    expect(state.investingCash).toBe(0);
-    expect(invested(state)).toBeGreaterThan(0);
-    expect(Math.abs(invested(state) - cashBefore)).toBeLessThanOrEqual(FUND_IDS.length);
   });
 
-  it("does not change holdings when auto-invest is off", () => {
+  it("keeps 100% in the bank when auto-invest is off", () => {
     let state = withCash(1);
     const units = { ...state.fundUnits };
     state = setAutoInvest(state, false);
     state = quickPayday(state);
     expect(state.fundUnits).toEqual(units);
     expect(state.bankBalance).toBe(DEFAULT_PAYDAY);
+    expect(state.ledger.filter((entry) => entry.kind === "transfer" && entry.day === state.day)).toEqual([]);
+  });
+
+  it("clamps savings and brokerage percents so they never exceed 100%", () => {
+    let state = initState();
+    state = setBrokeragePct(state, 70);
+    state = setSavingsPct(state, 50);
+    expect(state.savingsPct).toBe(30);
+    expect(state.brokeragePct).toBe(70);
   });
 });
 
@@ -329,15 +336,16 @@ describe("isSimState", () => {
     expect(isSimState({ ...state, stockShares: { ...state.stockShares, BDO: 1 } })).toBe(false);
     expect(isSimState({ ...state, allocation: { ...state.allocation, "safe-saver": 1 }, investingCash: 0 })).toBe(false);
     expect(isSimState({ ...state, version: 1 })).toBe(false);
-    expect(isSimState({ ...state, version: 3 })).toBe(false);
+    expect(isSimState({ ...state, version: 4 })).toBe(false);
     expect(isSimState({ ...state, startDate: "2027-02-30" })).toBe(false);
     expect(isSimState({ ...state, ledger: [{ kind: "buy", day: 0, ticker: "KAPE", shares: 0, price: 100 }] })).toBe(false);
   });
 
-  it("rejects v3 data and malformed v4 fields", () => {
+  it("rejects older versions and malformed v5 fields", () => {
     const state = quick(2);
     const { bankBalance, ...rest } = state;
-    expect(isSimState({ ...rest, version: 3, savingsPct: 30 })).toBe(false);
+    expect(isSimState({ ...rest, version: 4 })).toBe(false);
+    expect(isSimState({ ...state, savingsPct: 80, brokeragePct: 40 })).toBe(false);
     expect(isSimState({ ...state, savingsTier: "crypto" })).toBe(false);
     expect(isSimState({ ...state, autoInvest: "yes" })).toBe(false);
     expect(isSimState({ ...state, bankBalance: -1 })).toBe(false);

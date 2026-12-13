@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Menu, Sprout, X } from "lucide-react";
+import EnbiLogo from "./EnbiLogo.tsx";
 import Footer from "./Footer.tsx";
 import ThemeToggle from "./ThemeToggle.tsx";
 
@@ -12,20 +12,13 @@ const NAV = [
 ] as const;
 
 function navClass({ isActive }: { isActive: boolean }) {
-  return `block rounded-full px-3 py-1.5 transition-colors ${
+  return `rounded-full px-2.5 py-1 text-xs font-medium transition-colors sm:px-3 sm:py-1.5 sm:text-sm ${
     isActive ? "bg-brand-soft text-brand-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
   }`;
 }
 
 export default function Layout() {
   const { pathname, hash } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPath, setMenuPath] = useState(pathname);
-
-  if (menuPath !== pathname) {
-    setMenuPath(pathname);
-    setMenuOpen(false);
-  }
 
   useEffect(() => {
     if (!hash) {
@@ -36,14 +29,6 @@ export default function Layout() {
     return () => window.clearTimeout(timer);
   }, [pathname, hash]);
 
-  const links = NAV.map((item) => (
-    <li key={item.to}>
-      <NavLink to={item.to} end={item.end} className={navClass}>
-        {item.label}
-      </NavLink>
-    </li>
-  ));
-
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -53,33 +38,26 @@ export default function Layout() {
         Skip to Content
       </a>
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <NavLink to="/" className="flex items-center gap-2 font-bold text-brand-ink">
-            <Sprout className="size-6" aria-hidden="true" />
-            <span className="text-lg">Enbi</span>
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
+          <NavLink to="/" className="shrink-0" aria-label="Enbi Home">
+            <EnbiLogo size={28} className="sm:hidden" />
+            <EnbiLogo size={36} className="hidden sm:inline-flex" />
           </NavLink>
-          <nav aria-label="Main" className="hidden md:block">
-            <ul className="flex items-center gap-1 text-sm font-medium">{links}</ul>
+          <nav aria-label="Main" className="min-w-0 flex-1">
+            <ul className="flex flex-wrap items-center justify-center gap-0.5 sm:justify-start sm:gap-1">
+              {NAV.map((item) => (
+                <li key={item.to}>
+                  <NavLink to={item.to} end={item.end} className={navClass}>
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="shrink-0">
             <ThemeToggle />
-            <button
-              type="button"
-              className="btn-ghost md:hidden"
-              aria-expanded={menuOpen}
-              aria-controls="mobile-menu"
-              aria-label={menuOpen ? "Close Menu" : "Open Menu"}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
-            </button>
           </div>
         </div>
-        {menuOpen && (
-          <nav id="mobile-menu" aria-label="Mobile" className="border-t border-line px-4 py-3 md:hidden">
-            <ul className="grid gap-1 text-base font-medium">{links}</ul>
-          </nav>
-        )}
       </header>
       <main id="main" className="flex-1 overflow-x-clip">
         <Suspense

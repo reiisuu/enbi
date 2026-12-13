@@ -169,12 +169,10 @@ export default function Simulate() {
             <section aria-label="Auto-Invest and Recap" className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
               <div className="min-h-0 h-full">
                 <AllocationPanel
-                  allocation={state.allocation}
-                  budget={state.investingCash}
-                  enabled={state.autoInvest}
-                  onChange={sim.setFundAmount}
-                  onPreset={sim.applyPreset}
+                  state={state}
                   onAutoInvest={sim.setAutoInvest}
+                  onSavingsPct={sim.setSavingsPct}
+                  onBrokeragePct={sim.setBrokeragePct}
                 />
               </div>
               <div className="min-h-0 h-full">

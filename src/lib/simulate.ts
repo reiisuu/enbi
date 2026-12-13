@@ -56,17 +56,24 @@ export interface Snapshot {
 }
 
 export interface SimState {
-  version: 4;
+  version: 5;
   mode: Mode;
   day: number;
   startDate: string;
   paydayAmount: number;
   savingsTier: SavingsTier;
-  /** When on, payday also spends existing investingCash into funds per `allocation`. */
+  /**
+   * When on, each payday is split by `savingsPct` / `brokeragePct`
+   * (bank keeps the remainder) and transfer ledger rows are logged.
+   */
   autoInvest: boolean;
-  /** How much of Buying Power to auto-invest into each fund, in centavos. */
+  /** Percent of each payday routed to HYSA (0–100). */
+  savingsPct: number;
+  /** Percent of each payday routed to Brokerage Buying Power (0–100). */
+  brokeragePct: number;
+  /** How much of Buying Power to allocate into each fund, in centavos (Market / presets). */
   allocation: FundAmounts;
-  /** Payroll / checking account. Paydays land here. */
+  /** Payroll / checking account. Paydays land here first. */
   bankBalance: number;
   savingsBalance: number;
   /** Brokerage Buying Power. */
@@ -77,6 +84,9 @@ export interface SimState {
   ledger: LedgerEntry[];
   history: Snapshot[];
 }
+
+export const DEFAULT_SAVINGS_PCT = 20;
+export const DEFAULT_BROKERAGE_PCT = 40;
 
 const WALLETS: readonly Wallet[] = ["bank", "savings", "investing"];
 
@@ -111,6 +121,38 @@ export function unitsFor(centavos: number, unitPrice: number): number {
 export function unitValue(microUnits: number, unitPrice: number): number {
   const product = BigInt(microUnits) * BigInt(unitPrice);
   return Number((product + MICRO_BIG / 2n) / MICRO_BIG);
+}
+
+// ---------- Payday split (Auto-Invest) ----------
+
+export function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+/** Bank share is always the remainder so the three percents sum to 100. */
+export function bankPct(savingsPct: number, brokeragePct: number): number {
+  return Math.max(0, 100 - clampPct(savingsPct) - clampPct(brokeragePct));
+}
+
+export function splitPayday(
+  amount: number,
+  savingsPct: number,
+  brokeragePct: number,
+): { bank: number; savings: number; brokerage: number } {
+  const savings = Math.floor((amount * clampPct(savingsPct)) / 100);
+  const brokerage = Math.floor((amount * clampPct(brokeragePct)) / 100);
+  return { bank: amount - savings - brokerage, savings, brokerage };
+}
+
+export function setSavingsPct(state: SimState, pct: number): SimState {
+  const savingsPct = Math.min(clampPct(pct), 100 - clampPct(state.brokeragePct));
+  return state.savingsPct === savingsPct ? state : { ...state, savingsPct };
+}
+
+export function setBrokeragePct(state: SimState, pct: number): SimState {
+  const brokeragePct = Math.min(clampPct(pct), 100 - clampPct(state.savingsPct));
+  return state.brokeragePct === brokeragePct ? state : { ...state, brokeragePct };
 }
 
 // ---------- Allocation (Buying Power budget) ----------
@@ -280,14 +322,16 @@ export function initState(
 ): SimState {
   const payday = clampPayday(paydayAmount);
   return snapshot({
-    version: 4,
+    version: 5,
     mode,
     day: 0,
     startDate: START_DATE,
     paydayAmount: payday,
     savingsTier,
     autoInvest: false,
-    // Preset is remembered for the Allocation panel once Buying Power is funded.
+    savingsPct: DEFAULT_SAVINGS_PCT,
+    brokeragePct: DEFAULT_BROKERAGE_PCT,
+    // Preset is remembered for fund mix once Buying Power is funded.
     allocation: presetAllocation(preset, 0),
     bankBalance: 0,
     savingsBalance: 0,
@@ -328,47 +372,38 @@ export function applyPreset(state: SimState, preset: PresetId): SimState {
   return { ...state, allocation: presetAllocation(preset, state.investingCash) };
 }
 
-/** Spends Buying Power into funds per allocation, capped by available investingCash. */
-function autoInvestFromCash(state: SimState, day: number, investingCash: number, fundUnits: FundAmounts, ledger: LedgerEntry[]): {
-  investingCash: number;
-  fundUnits: FundAmounts;
-  ledger: LedgerEntry[];
-} {
-  let cash = investingCash;
-  const units = { ...fundUnits };
-  const nextLedger = [...ledger];
-  const plan = rescaleAllocation(state.allocation, cash);
-  for (const id of FUND_IDS) {
-    const amount = plan[id];
-    if (amount <= 0 || amount > cash) continue;
-    const bought = unitsFor(amount, priceOn(id, day));
-    if (bought <= 0) continue;
-    units[id] += bought;
-    cash -= amount;
-    nextLedger.push({ kind: "fund", day, id, amount, units: bought });
-  }
-  return { investingCash: cash, fundUnits: units, ledger: nextLedger };
-}
-
-/** Payday lands 100% in the bank. Optional auto-invest then spends existing Buying Power only. */
+/**
+ * Payday credits the bank first. With Auto-Invest on, the configured
+ * savings/brokerage shares transfer out immediately and are logged.
+ */
 function deposit(state: SimState): SimState {
   const day = state.day;
-  let ledger: LedgerEntry[] = [...state.ledger, { kind: "payday", day, amount: state.paydayAmount }];
+  const amount = state.paydayAmount;
+  let bankBalance = state.bankBalance + amount;
+  let savingsBalance = state.savingsBalance;
   let investingCash = state.investingCash;
-  let fundUnits = { ...state.fundUnits };
+  let ledger: LedgerEntry[] = [...state.ledger, { kind: "payday", day, amount }];
 
-  if (state.autoInvest && investingCash > 0 && sum(state.allocation) > 0) {
-    const result = autoInvestFromCash(state, day, investingCash, fundUnits, ledger);
-    investingCash = result.investingCash;
-    fundUnits = result.fundUnits;
-    ledger = result.ledger;
+  if (state.autoInvest) {
+    const split = splitPayday(amount, state.savingsPct, state.brokeragePct);
+    if (split.savings > 0) {
+      bankBalance -= split.savings;
+      savingsBalance += split.savings;
+      ledger = [...ledger, { kind: "transfer", day, from: "bank", to: "savings", amount: split.savings }];
+    }
+    if (split.brokerage > 0) {
+      bankBalance -= split.brokerage;
+      investingCash += split.brokerage;
+      ledger = [...ledger, { kind: "transfer", day, from: "bank", to: "investing", amount: split.brokerage }];
+    }
   }
 
   return snapshot({
     ...state,
-    bankBalance: state.bankBalance + state.paydayAmount,
+    bankBalance,
+    savingsBalance,
     investingCash,
-    fundUnits,
+    allocation: rescaleAllocation(state.allocation, investingCash),
     ledger,
     lastPaydayDay: day,
   });
@@ -876,18 +911,27 @@ function isSnapshot(value: unknown): value is Snapshot {
   return isRecord(value) && isCount(value.day) && Number.isSafeInteger(value.netWorth) && isCount(value.deposited);
 }
 
+function isPaydayPct(value: unknown): value is number {
+  return isCount(value) && (value as number) <= 100;
+}
+
 export function isSimState(value: unknown): value is SimState {
   if (!isRecord(value)) return false;
   const paydayOk =
     isCount(value.paydayAmount) && (value.paydayAmount as number) >= MIN_PAYDAY && (value.paydayAmount as number) <= MAX_PAYDAY;
+  const splitOk =
+    isPaydayPct(value.savingsPct) &&
+    isPaydayPct(value.brokeragePct) &&
+    (value.savingsPct as number) + (value.brokeragePct as number) <= 100;
   return (
-    value.version === 4 &&
+    value.version === 5 &&
     (value.mode === "realistic" || value.mode === "quick") &&
     isCount(value.day) &&
     value.startDate === START_DATE &&
     paydayOk &&
     isSavingsTier(value.savingsTier) &&
     typeof value.autoInvest === "boolean" &&
+    splitOk &&
     isFundAmounts(value.allocation) &&
     isCount(value.bankBalance) &&
     isCount(value.savingsBalance) &&

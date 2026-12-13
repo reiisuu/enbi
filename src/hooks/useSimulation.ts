@@ -38,6 +38,8 @@ export const simulationActions = {
   setPaydayAmount: (amount: number) => update((state) => sim.setPaydayAmount(state, amount)),
   setSavingsTier: (tier: SavingsTier) => update((state) => sim.setSavingsTier(state, tier)),
   setAutoInvest: (on: boolean) => update((state) => sim.setAutoInvest(state, on)),
+  setSavingsPct: (pct: number) => update((state) => sim.setSavingsPct(state, pct)),
+  setBrokeragePct: (pct: number) => update((state) => sim.setBrokeragePct(state, pct)),
   setFundAmount: (id: FundId, amount: number) => update((state) => sim.setAllocation(state, id, amount)),
   applyPreset: (preset: PresetId) => update((state) => sim.applyPreset(state, preset)),
   transfer: (from: sim.Wallet, to: sim.Wallet, amount: number) => update((state) => sim.transfer(state, from, to, amount)),
