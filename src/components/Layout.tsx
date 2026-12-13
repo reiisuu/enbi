@@ -43,8 +43,7 @@ export default function Layout() {
             <EnbiLogo
               size={36}
               showWordmark
-              className="gap-0 sm:gap-[0.675rem] [&_svg]:size-8 sm:[&_svg]:size-9"
-              wordmarkClassName="hidden sm:inline"
+              className="gap-1.5 sm:gap-[0.675rem] [&_svg]:size-8 sm:[&_svg]:size-9"
             />
           </NavLink>
           <nav aria-label="Main" className="min-w-0 flex-1">
