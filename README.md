@@ -10,8 +10,8 @@ web app. Phase 1 is a static MVP that runs entirely in the browser.
   Each module opens at `/learn/:moduleId`.
 - `/simulate` Payday Sandbox with two tabs:
   - **Live Sandbox** — paydays land in a Bank Account. With Auto-Invest on,
-    each payday splits by your Savings / Brokerage percentages (bank keeps
-    the rest). Track net worth and share an Enbi Recap. Savings earns
+    you set independent peso amounts for Savings and Brokerage (bank keeps
+    the remainder). Track net worth and share an Enbi Recap. Savings earns
     monthly interest after the 20% final withholding tax (Traditional Bank
     0.25% a year or HYSA 4.0% a year).
   - **Projections** — what-if yearly forecasts for portfolio vs. HYSA vs.

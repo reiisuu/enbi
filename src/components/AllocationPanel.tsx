@@ -1,36 +1,47 @@
 import { Landmark, PiggyBank, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatPeso } from "../lib/format.ts";
-import { bankPct, splitPayday, type SimState } from "../lib/simulate.ts";
+import { paydaySplit, type SimState } from "../lib/simulate.ts";
 import { WALLET_META } from "../lib/wallets.ts";
+import PesoInput from "./PesoInput.tsx";
 
 interface Props {
   state: SimState;
   onAutoInvest: (on: boolean) => void;
-  onSavingsPct: (pct: number) => void;
-  onBrokeragePct: (pct: number) => void;
+  onSavingsAmount: (centavos: number) => void;
+  onBrokerageAmount: (centavos: number) => void;
 }
 
-function PctSlider({
+function AmountSlider({
   id,
   label,
   value,
-  max,
+  /** Full payday track — keeps the other thumb from shifting when this one moves. */
+  trackMax,
+  /** Hard cap for this wallet (payday − the other amount). */
+  limit,
   accent,
   ink,
-  pesos,
   onChange,
   icon,
 }: {
   id: string;
   label: string;
   value: number;
-  max: number;
+  trackMax: number;
+  limit: number;
   accent: string;
   ink: string;
-  pesos: number;
-  onChange: (pct: number) => void;
-  icon: React.ReactNode;
+  onChange: (centavos: number) => void;
+  icon: ReactNode;
 }) {
+  const track = Math.max(trackMax, 0);
+  const hardCap = Math.max(0, Math.min(limit, track));
+
+  function commit(raw: number) {
+    onChange(Math.min(Math.max(0, raw), hardCap));
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -39,28 +50,30 @@ function PctSlider({
           {icon}
           {label}
         </label>
-        <span className="text-sm font-semibold tabular-nums" style={{ color: ink }}>
-          {value}% · {formatPeso(pesos)}
-        </span>
+        <PesoInput id={`${id}-amount`} label={`${label} Amount`} value={value} onCommit={commit} className="w-36" />
       </div>
       <input
         id={id}
         type="range"
         min={0}
-        max={Math.max(max, 0)}
-        step={1}
-        value={Math.min(value, max)}
-        onChange={(event) => onChange(Number(event.target.value))}
+        max={track}
+        step={100}
+        value={Math.min(value, track)}
+        onChange={(event) => commit(Number(event.target.value))}
         className="mt-2 w-full accent-brand-600"
+        style={{ accentColor: ink }}
       />
+      <p className="mt-1 text-xs tabular-nums text-ink-muted">Stops at {formatPeso(hardCap)} — won’t change the other slider</p>
     </div>
   );
 }
 
-export default function AllocationPanel({ state, onAutoInvest, onSavingsPct, onBrokeragePct }: Props) {
+export default function AllocationPanel({ state, onAutoInvest, onSavingsAmount, onBrokerageAmount }: Props) {
   const enabled = state.autoInvest;
-  const bankShare = bankPct(state.savingsPct, state.brokeragePct);
-  const preview = splitPayday(state.paydayAmount, state.savingsPct, state.brokeragePct);
+  const split = paydaySplit(state);
+  const payday = state.paydayAmount;
+  const savingsLimit = Math.max(0, payday - state.brokerageAmount);
+  const brokerageLimit = Math.max(0, payday - state.savingsAmount);
 
   return (
     <section id="allocation" aria-labelledby="allocation-heading" className="card flex h-full scroll-mt-24 flex-col p-5 sm:p-6">
@@ -71,7 +84,7 @@ export default function AllocationPanel({ state, onAutoInvest, onSavingsPct, onB
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
             {enabled
-              ? "Each payday splits automatically across Bank, Savings, and Brokerage."
+              ? "Set peso amounts independently. Bank keeps whatever is left."
               : "Off: every payday stays in your Bank Account until you transfer."}
           </p>
         </div>
@@ -88,16 +101,16 @@ export default function AllocationPanel({ state, onAutoInvest, onSavingsPct, onB
       </div>
 
       <p className="mt-4 rounded-2xl bg-surface-2 px-3 py-2 text-sm tabular-nums text-ink-muted" aria-live="polite">
-        <span className="font-semibold text-ink">Per payday {formatPeso(state.paydayAmount)}:</span>{" "}
-        <span style={{ color: "var(--wallet-bank-ink)" }}>Bank {formatPeso(preview.bank)}</span>
+        <span className="font-semibold text-ink">Per payday {formatPeso(payday)}:</span>{" "}
+        <span style={{ color: "var(--wallet-bank-ink)" }}>Bank {formatPeso(split.bank)}</span>
         {" · "}
-        <span style={{ color: "var(--wallet-savings-ink)" }}>Savings {formatPeso(preview.savings)}</span>
+        <span style={{ color: "var(--wallet-savings-ink)" }}>Savings {formatPeso(split.savings)}</span>
         {" · "}
-        <span style={{ color: "var(--wallet-brokerage-ink)" }}>Brokerage {formatPeso(preview.brokerage)}</span>
+        <span style={{ color: "var(--wallet-brokerage-ink)" }}>Brokerage {formatPeso(split.brokerage)}</span>
       </p>
 
       <fieldset disabled={!enabled} className={`mt-5 min-h-[16rem] space-y-5 transition-opacity ${enabled ? "" : "opacity-50"}`}>
-        <legend className="sr-only">Payday Split Percentages</legend>
+        <legend className="sr-only">Payday Split Amounts</legend>
 
         <div className="rounded-2xl border border-line bg-surface-2/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
@@ -107,33 +120,33 @@ export default function AllocationPanel({ state, onAutoInvest, onSavingsPct, onB
               {WALLET_META.bank.label}
             </span>
             <span className="font-semibold tabular-nums" style={{ color: "var(--wallet-bank-ink)" }}>
-              {bankShare}% · {formatPeso(preview.bank)}
+              {formatPeso(split.bank)}
             </span>
           </div>
-          <p className="mt-1 text-xs text-ink-muted">Remainder after Savings and Brokerage (always makes 100%).</p>
+          <p className="mt-1 text-xs text-ink-muted">Unallocated remainder — read-only. Stays in bank on payday.</p>
         </div>
 
-        <PctSlider
+        <AmountSlider
           id="split-savings"
           label={WALLET_META.savings.label}
-          value={state.savingsPct}
-          max={100 - state.brokeragePct}
+          value={state.savingsAmount}
+          trackMax={payday}
+          limit={savingsLimit}
           accent={WALLET_META.savings.accent}
           ink="var(--wallet-savings-ink)"
-          pesos={preview.savings}
-          onChange={onSavingsPct}
+          onChange={onSavingsAmount}
           icon={<PiggyBank className="size-3.5" aria-hidden="true" />}
         />
 
-        <PctSlider
+        <AmountSlider
           id="split-brokerage"
           label={WALLET_META.brokerage.short}
-          value={state.brokeragePct}
-          max={100 - state.savingsPct}
+          value={state.brokerageAmount}
+          trackMax={payday}
+          limit={brokerageLimit}
           accent={WALLET_META.brokerage.accent}
           ink="var(--wallet-brokerage-ink)"
-          pesos={preview.brokerage}
-          onChange={onBrokeragePct}
+          onChange={onBrokerageAmount}
           icon={<Wallet className="size-3.5" aria-hidden="true" />}
         />
       </fieldset>

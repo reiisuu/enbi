@@ -46,7 +46,7 @@ All routes are declared in `src/App.tsx` and lazy-loaded inside `Layout`.
 
 ## State model
 
-One `SimState` (version 5, saved under `enbi:sim:v5`) backs both the
+One `SimState` (version 6, saved under `enbi:sim:v6`) backs both the
 Sandbox and the Market through `useSimulation`. Money is integer centavos;
 fund holdings are integer micro-units.
 
@@ -59,9 +59,9 @@ fund holdings are integer micro-units.
   funds in `/market`.
 - Transfers only go through the bank: `bank ↔ savings` and
   `bank ↔ investing`. There is no direct savings↔investing route.
-- With `autoInvest` on, each payday is split by `savingsPct` /
-  `brokeragePct` (bank keeps the remainder so shares sum to 100%). The
-  savings and brokerage shares are logged as bank→wallet transfers.
+- With `autoInvest` on, each payday routes independent `savingsAmount`
+  and `brokerageAmount` (centavos, capped so their sum never exceeds
+  `paydayAmount`); bank keeps the remainder. Transfers are logged.
 - `savingsUnder(state, tier)` replays savings inflows (transfers into
   savings) at one tier, so the HYSA vs. traditional bank delta is
   derived, not stored.

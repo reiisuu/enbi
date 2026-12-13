@@ -34,15 +34,15 @@ import {
   sell,
   sellFund,
   setAutoInvest,
-  setBrokeragePct,
+  setBrokerageAmount,
   setFundAmount,
   setMode,
   setPaydayAmount,
-  setSavingsPct,
+  setSavingsAmount,
   setSavingsTier,
   skipToPayday,
   splitDeposit,
-  splitPayday,
+  clampPaydaySplit,
   sum,
   tradeError,
   transfer,
@@ -236,11 +236,11 @@ describe("quick mode", () => {
 });
 
 describe("auto-invest payday split", () => {
-  it("splits payday into bank, savings, and brokerage and logs transfers", () => {
+  it("routes independent peso amounts and logs transfers", () => {
     let state = setAutoInvest(initState("ev-basics", DEFAULT_PAYDAY, "quick"), true);
-    state = setSavingsPct(state, 20);
-    state = setBrokeragePct(state, 40);
-    const expected = splitPayday(DEFAULT_PAYDAY, 20, 40);
+    state = setSavingsAmount(state, 20_000);
+    state = setBrokerageAmount(state, 40_000);
+    const expected = clampPaydaySplit(DEFAULT_PAYDAY, 20_000, 40_000);
     expect(expected.bank + expected.savings + expected.brokerage).toBe(DEFAULT_PAYDAY);
 
     state = quickPayday(state);
@@ -264,12 +264,24 @@ describe("auto-invest payday split", () => {
     expect(state.ledger.filter((entry) => entry.kind === "transfer" && entry.day === state.day)).toEqual([]);
   });
 
-  it("clamps savings and brokerage percents so they never exceed 100%", () => {
-    let state = initState();
-    state = setBrokeragePct(state, 70);
-    state = setSavingsPct(state, 50);
-    expect(state.savingsPct).toBe(30);
-    expect(state.brokeragePct).toBe(70);
+  it("moves each slider independently without rewriting the other", () => {
+    let state = initState("ev-basics", DEFAULT_PAYDAY, "quick");
+    state = setBrokerageAmount(state, 40_000);
+    state = setSavingsAmount(state, 50_000);
+    expect(state.brokerageAmount).toBe(40_000);
+    expect(state.savingsAmount).toBe(50_000);
+
+    state = setSavingsAmount(state, 90_000);
+    expect(state.savingsAmount).toBe(60_000);
+    expect(state.brokerageAmount).toBe(40_000);
+  });
+
+  it("clamps allocations when payday amount drops", () => {
+    let state = setSavingsAmount(setBrokerageAmount(initState(), 40_000), 30_000);
+    state = setPaydayAmount(state, 50_000);
+    expect(state.savingsAmount + state.brokerageAmount).toBeLessThanOrEqual(50_000);
+    expect(state.savingsAmount).toBe(30_000);
+    expect(state.brokerageAmount).toBe(20_000);
   });
 });
 
@@ -336,16 +348,16 @@ describe("isSimState", () => {
     expect(isSimState({ ...state, stockShares: { ...state.stockShares, BDO: 1 } })).toBe(false);
     expect(isSimState({ ...state, allocation: { ...state.allocation, "safe-saver": 1 }, investingCash: 0 })).toBe(false);
     expect(isSimState({ ...state, version: 1 })).toBe(false);
-    expect(isSimState({ ...state, version: 4 })).toBe(false);
+    expect(isSimState({ ...state, version: 5 })).toBe(false);
     expect(isSimState({ ...state, startDate: "2027-02-30" })).toBe(false);
     expect(isSimState({ ...state, ledger: [{ kind: "buy", day: 0, ticker: "KAPE", shares: 0, price: 100 }] })).toBe(false);
   });
 
-  it("rejects older versions and malformed v5 fields", () => {
+  it("rejects older versions and malformed v6 fields", () => {
     const state = quick(2);
     const { bankBalance, ...rest } = state;
-    expect(isSimState({ ...rest, version: 4 })).toBe(false);
-    expect(isSimState({ ...state, savingsPct: 80, brokeragePct: 40 })).toBe(false);
+    expect(isSimState({ ...rest, version: 5 })).toBe(false);
+    expect(isSimState({ ...state, savingsAmount: state.paydayAmount, brokerageAmount: 1 })).toBe(false);
     expect(isSimState({ ...state, savingsTier: "crypto" })).toBe(false);
     expect(isSimState({ ...state, autoInvest: "yes" })).toBe(false);
     expect(isSimState({ ...state, bankBalance: -1 })).toBe(false);

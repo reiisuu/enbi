@@ -56,21 +56,22 @@ export interface Snapshot {
 }
 
 export interface SimState {
-  version: 5;
+  version: 6;
   mode: Mode;
   day: number;
   startDate: string;
   paydayAmount: number;
   savingsTier: SavingsTier;
   /**
-   * When on, each payday is split by `savingsPct` / `brokeragePct`
-   * (bank keeps the remainder) and transfer ledger rows are logged.
+   * When on, each payday routes `savingsAmount` → HYSA and
+   * `brokerageAmount` → Buying Power; bank keeps the remainder.
+   * Amounts are independent centavos capped by paydayAmount.
    */
   autoInvest: boolean;
-  /** Percent of each payday routed to HYSA (0–100). */
-  savingsPct: number;
-  /** Percent of each payday routed to Brokerage Buying Power (0–100). */
-  brokeragePct: number;
+  /** Centavos of each payday routed to HYSA. */
+  savingsAmount: number;
+  /** Centavos of each payday routed to Brokerage Buying Power. */
+  brokerageAmount: number;
   /** How much of Buying Power to allocate into each fund, in centavos (Market / presets). */
   allocation: FundAmounts;
   /** Payroll / checking account. Paydays land here first. */
@@ -85,8 +86,9 @@ export interface SimState {
   history: Snapshot[];
 }
 
-export const DEFAULT_SAVINGS_PCT = 20;
-export const DEFAULT_BROKERAGE_PCT = 40;
+/** Defaults: 20% HYSA / 40% brokerage of the default payday. */
+export const DEFAULT_SAVINGS_AMOUNT = Math.floor((DEFAULT_PAYDAY * 20) / 100);
+export const DEFAULT_BROKERAGE_AMOUNT = Math.floor((DEFAULT_PAYDAY * 40) / 100);
 
 const WALLETS: readonly Wallet[] = ["bank", "savings", "investing"];
 
@@ -125,34 +127,50 @@ export function unitValue(microUnits: number, unitPrice: number): number {
 
 // ---------- Payday split (Auto-Invest) ----------
 
-export function clampPct(value: number): number {
+function clampNonNegCentavos(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, Math.round(value)));
+  return Math.max(0, Math.floor(value));
 }
 
-/** Bank share is always the remainder so the three percents sum to 100. */
-export function bankPct(savingsPct: number, brokeragePct: number): number {
-  return Math.max(0, 100 - clampPct(savingsPct) - clampPct(brokeragePct));
-}
-
-export function splitPayday(
-  amount: number,
-  savingsPct: number,
-  brokeragePct: number,
+/**
+ * Fits independent peso amounts into a payday without inventing new targets.
+ * Each amount is capped by payday on its own; if they still overflow, the
+ * excess is trimmed from brokerage only so a single slider edit path never
+ * needs this helper (setters clamp the edited side alone).
+ */
+export function clampPaydaySplit(
+  payday: number,
+  savingsAmount: number,
+  brokerageAmount: number,
 ): { bank: number; savings: number; brokerage: number } {
-  const savings = Math.floor((amount * clampPct(savingsPct)) / 100);
-  const brokerage = Math.floor((amount * clampPct(brokeragePct)) / 100);
-  return { bank: amount - savings - brokerage, savings, brokerage };
+  const pay = clampNonNegCentavos(payday);
+  let savings = Math.min(clampNonNegCentavos(savingsAmount), pay);
+  let brokerage = Math.min(clampNonNegCentavos(brokerageAmount), pay);
+  const overflow = savings + brokerage - pay;
+  if (overflow > 0) {
+    const cutBrokerage = Math.min(brokerage, overflow);
+    brokerage -= cutBrokerage;
+    savings -= overflow - cutBrokerage;
+  }
+  return { bank: pay - savings - brokerage, savings, brokerage };
 }
 
-export function setSavingsPct(state: SimState, pct: number): SimState {
-  const savingsPct = Math.min(clampPct(pct), 100 - clampPct(state.brokeragePct));
-  return state.savingsPct === savingsPct ? state : { ...state, savingsPct };
+export function paydaySplit(state: SimState): { bank: number; savings: number; brokerage: number } {
+  return clampPaydaySplit(state.paydayAmount, state.savingsAmount, state.brokerageAmount);
 }
 
-export function setBrokeragePct(state: SimState, pct: number): SimState {
-  const brokeragePct = Math.min(clampPct(pct), 100 - clampPct(state.savingsPct));
-  return state.brokeragePct === brokeragePct ? state : { ...state, brokeragePct };
+/** Sets savings ₱ without changing brokerageAmount (cap = payday − brokerage). */
+export function setSavingsAmount(state: SimState, amount: number): SimState {
+  const max = Math.max(0, state.paydayAmount - clampNonNegCentavos(state.brokerageAmount));
+  const savingsAmount = Math.min(clampNonNegCentavos(amount), max);
+  return state.savingsAmount === savingsAmount ? state : { ...state, savingsAmount };
+}
+
+/** Sets brokerage ₱ without changing savingsAmount (cap = payday − savings). */
+export function setBrokerageAmount(state: SimState, amount: number): SimState {
+  const max = Math.max(0, state.paydayAmount - clampNonNegCentavos(state.savingsAmount));
+  const brokerageAmount = Math.min(clampNonNegCentavos(amount), max);
+  return state.brokerageAmount === brokerageAmount ? state : { ...state, brokerageAmount };
 }
 
 // ---------- Allocation (Buying Power budget) ----------
@@ -322,15 +340,15 @@ export function initState(
 ): SimState {
   const payday = clampPayday(paydayAmount);
   return snapshot({
-    version: 5,
+    version: 6,
     mode,
     day: 0,
     startDate: START_DATE,
     paydayAmount: payday,
     savingsTier,
     autoInvest: false,
-    savingsPct: DEFAULT_SAVINGS_PCT,
-    brokeragePct: DEFAULT_BROKERAGE_PCT,
+    savingsAmount: Math.min(DEFAULT_SAVINGS_AMOUNT, payday),
+    brokerageAmount: Math.min(DEFAULT_BROKERAGE_AMOUNT, Math.max(0, payday - Math.min(DEFAULT_SAVINGS_AMOUNT, payday))),
     // Preset is remembered for fund mix once Buying Power is funded.
     allocation: presetAllocation(preset, 0),
     bankBalance: 0,
@@ -353,7 +371,14 @@ export function setMode(state: SimState, mode: Mode): SimState {
 }
 
 export function setPaydayAmount(state: SimState, amount: number): SimState {
-  return { ...state, paydayAmount: clampPayday(amount) };
+  const paydayAmount = clampPayday(amount);
+  const split = clampPaydaySplit(paydayAmount, state.savingsAmount, state.brokerageAmount);
+  return {
+    ...state,
+    paydayAmount,
+    savingsAmount: split.savings,
+    brokerageAmount: split.brokerage,
+  };
 }
 
 export function setSavingsTier(state: SimState, tier: SavingsTier): SimState {
@@ -385,7 +410,7 @@ function deposit(state: SimState): SimState {
   let ledger: LedgerEntry[] = [...state.ledger, { kind: "payday", day, amount }];
 
   if (state.autoInvest) {
-    const split = splitPayday(amount, state.savingsPct, state.brokeragePct);
+    const split = clampPaydaySplit(amount, state.savingsAmount, state.brokerageAmount);
     if (split.savings > 0) {
       bankBalance -= split.savings;
       savingsBalance += split.savings;
@@ -911,20 +936,16 @@ function isSnapshot(value: unknown): value is Snapshot {
   return isRecord(value) && isCount(value.day) && Number.isSafeInteger(value.netWorth) && isCount(value.deposited);
 }
 
-function isPaydayPct(value: unknown): value is number {
-  return isCount(value) && (value as number) <= 100;
-}
-
 export function isSimState(value: unknown): value is SimState {
   if (!isRecord(value)) return false;
   const paydayOk =
     isCount(value.paydayAmount) && (value.paydayAmount as number) >= MIN_PAYDAY && (value.paydayAmount as number) <= MAX_PAYDAY;
   const splitOk =
-    isPaydayPct(value.savingsPct) &&
-    isPaydayPct(value.brokeragePct) &&
-    (value.savingsPct as number) + (value.brokeragePct as number) <= 100;
+    isCount(value.savingsAmount) &&
+    isCount(value.brokerageAmount) &&
+    (value.savingsAmount as number) + (value.brokerageAmount as number) <= (value.paydayAmount as number);
   return (
-    value.version === 5 &&
+    value.version === 6 &&
     (value.mode === "realistic" || value.mode === "quick") &&
     isCount(value.day) &&
     value.startDate === START_DATE &&

@@ -171,8 +171,8 @@ export default function Simulate() {
                 <AllocationPanel
                   state={state}
                   onAutoInvest={sim.setAutoInvest}
-                  onSavingsPct={sim.setSavingsPct}
-                  onBrokeragePct={sim.setBrokeragePct}
+                  onSavingsAmount={sim.setSavingsAmount}
+                  onBrokerageAmount={sim.setBrokerageAmount}
                 />
               </div>
               <div className="min-h-0 h-full">

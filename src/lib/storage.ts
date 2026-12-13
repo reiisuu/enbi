@@ -1,8 +1,8 @@
 import { isAcademyProgress, type AcademyProgress } from "./academy.ts";
 import { isSimState, type Recap, type SimState } from "./simulate.ts";
 
-export const SIM_KEY = "enbi:sim:v5";
-export const RECAP_KEY = "enbi:recap:v5";
+export const SIM_KEY = "enbi:sim:v6";
+export const RECAP_KEY = "enbi:recap:v6";
 export const ACADEMY_KEY = "enbi:academy:v1";
 export const THEME_KEY = "enbi:theme";
 

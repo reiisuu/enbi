@@ -36,8 +36,8 @@ const V1_STATE = JSON.stringify({
 
 describe("simulation storage", () => {
   it("uses the Enbi keys", () => {
-    expect(SIM_KEY).toBe("enbi:sim:v5");
-    expect(RECAP_KEY).toBe("enbi:recap:v5");
+    expect(SIM_KEY).toBe("enbi:sim:v6");
+    expect(RECAP_KEY).toBe("enbi:recap:v6");
     expect(ACADEMY_KEY).toBe("enbi:academy:v1");
     expect(THEME_KEY).toBe("enbi:theme");
   });
@@ -47,15 +47,15 @@ describe("simulation storage", () => {
     const fallback = initState();
     const legacy = memoryStore({
       "vestie:sim:v2": JSON.stringify(state),
-      "enbi:sim:v3": JSON.stringify(state),
       "enbi:sim:v4": JSON.stringify(state),
+      "enbi:sim:v5": JSON.stringify(state),
       "vestie:theme": "dark",
     });
     expect(loadSim(fallback, legacy)).toBe(fallback);
     expect(loadTheme(legacy)).toBe("system");
   });
 
-  it("round-trips a saved v5 state", () => {
+  it("round-trips a saved v6 state", () => {
     const store = memoryStore();
     const state = quickPayday(quickPayday(initState("diversified", 100_000, "quick")));
     expect(saveSim(state, store)).toBe(true);
@@ -67,14 +67,14 @@ describe("simulation storage", () => {
     expect(loadSim(fallback, memoryStore({ [SIM_KEY]: V1_STATE }))).toBe(fallback);
   });
 
-  it("ignores v4 data saved under the v5 key", () => {
+  it("ignores v5 data saved under the v6 key", () => {
     const fallback = initState();
     const paid = quickPayday(initState("diversified", 100_000, "quick"));
-    const { savingsPct, brokeragePct, ...rest } = paid;
-    const v4 = { ...rest, version: 4 };
-    expect(loadSim(fallback, memoryStore({ [SIM_KEY]: JSON.stringify(v4) }))).toBe(fallback);
-    void savingsPct;
-    void brokeragePct;
+    const { savingsAmount, brokerageAmount, ...rest } = paid;
+    const v5 = { ...rest, version: 5, savingsPct: 20, brokeragePct: 40 };
+    expect(loadSim(fallback, memoryStore({ [SIM_KEY]: JSON.stringify(v5) }))).toBe(fallback);
+    void savingsAmount;
+    void brokerageAmount;
   });
 
   it("falls back on corrupt JSON, a missing store, or a wrong shape", () => {
