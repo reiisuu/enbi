@@ -2,7 +2,7 @@ import { Landmark, PiggyBank, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatPeso } from "../lib/format.ts";
 import { paydaySplit, type SimState } from "../lib/simulate.ts";
-import { WALLET_META } from "../lib/wallets.ts";
+import { WALLET_META, walletCopy } from "../lib/wallets.ts";
 import PesoInput from "./PesoInput.tsx";
 
 interface Props {
@@ -128,7 +128,7 @@ export default function AllocationPanel({ state, onAutoInvest, onSavingsAmount, 
 
         <AmountSlider
           id="split-savings"
-          label={WALLET_META.savings.label}
+          label={walletCopy("savings", state.savingsTier).label}
           value={state.savingsAmount}
           trackMax={payday}
           limit={savingsLimit}

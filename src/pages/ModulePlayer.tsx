@@ -5,7 +5,6 @@ import DiversifyDemo from "../components/academy/DiversifyDemo.tsx";
 import EmergencyFundCalculator from "../components/academy/EmergencyFundCalculator.tsx";
 import EvCalculator from "../components/academy/EvCalculator.tsx";
 import ModuleIcon from "../components/academy/ModuleIcon.tsx";
-import { PRESETS } from "../data/funds.ts";
 import { moduleById, MODULES, type Module, type WidgetId } from "../data/modules.ts";
 import { useAcademyProgress } from "../hooks/useAcademyProgress.ts";
 import { isModuleComplete, PASS_SCORE, scoreQuiz } from "../lib/academy.ts";
@@ -165,8 +164,8 @@ function Player({ module }: { module: Module }) {
               You completed this module. Put it to work with a practice run.
             </p>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link to={`/simulate?preset=${module.presetId}`} className="btn-primary">
-                Try the {PRESETS[module.presetId].label} Preset
+              <Link to="/simulate" className="btn-primary">
+                Open the Sandbox
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
               <Link to="/market" className="btn-secondary">
@@ -182,8 +181,8 @@ function Player({ module }: { module: Module }) {
           </>
         ) : (
           <p className="mt-2 text-sm leading-relaxed text-ink-muted sm:text-base">
-            Finish every lesson and score at least {PASS_SCORE} of {module.quiz.length} on the quiz to unlock a matching
-            practice run in the Sandbox.
+            Finish every lesson and score at least {PASS_SCORE} of {module.quiz.length} on the quiz to unlock practice in
+            the Sandbox.
           </p>
         )}
       </section>

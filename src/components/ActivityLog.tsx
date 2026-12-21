@@ -13,7 +13,7 @@ const LIMIT = 12;
 
 const WALLET_SHORT: Record<Wallet, string> = {
   bank: "Bank",
-  savings: "HYSA",
+  savings: "Savings",
   investing: "Brokerage",
 };
 
@@ -46,7 +46,7 @@ function describe(entry: LedgerEntry): {
     case "interest":
       return {
         type: badge("Interest", "savings"),
-        text: "HYSA interest after tax",
+        text: "Savings interest after tax",
         amount: `+${formatPeso(entry.amount)}`,
         amountColor: WALLET_META.savings.ink,
       };

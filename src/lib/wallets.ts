@@ -1,11 +1,21 @@
+import { SAVINGS_TIERS, type SavingsTier } from "../data/savings.ts";
 import type { Wallet } from "./simulate.ts";
 
 export type WalletTone = "invested" | "brokerage" | "savings" | "bank";
 
-export const WALLET_META: Record<
-  WalletTone,
-  { label: string; short: string; accent: string; ink: string; soft: string; chart: string }
-> = {
+interface WalletChrome {
+  accent: string;
+  ink: string;
+  soft: string;
+  chart: string;
+}
+
+export interface WalletCopy extends WalletChrome {
+  label: string;
+  short: string;
+}
+
+export const WALLET_META = {
   invested: {
     label: "Invested Portfolio",
     short: "Invested",
@@ -23,8 +33,6 @@ export const WALLET_META: Record<
     chart: "var(--chart-cash)",
   },
   savings: {
-    label: "HYSA Savings",
-    short: "HYSA Savings",
     accent: "var(--wallet-savings)",
     ink: "var(--wallet-savings-ink)",
     soft: "var(--wallet-savings-soft)",
@@ -38,6 +46,11 @@ export const WALLET_META: Record<
     soft: "var(--wallet-bank-soft)",
     chart: "var(--chart-bank)",
   },
+} as const satisfies {
+  invested: WalletCopy;
+  brokerage: WalletCopy;
+  savings: WalletChrome;
+  bank: WalletCopy;
 };
 
 export const WALLET_FROM_KIND: Record<Wallet, WalletTone> = {
@@ -46,6 +59,24 @@ export const WALLET_FROM_KIND: Record<Wallet, WalletTone> = {
   investing: "brokerage",
 };
 
-export function walletLabel(wallet: Wallet): string {
-  return WALLET_META[WALLET_FROM_KIND[wallet]].label;
+function savingsTierInfo(tier: SavingsTier | null | undefined) {
+  return (tier ? SAVINGS_TIERS[tier] : undefined) ?? SAVINGS_TIERS.hysa;
+}
+
+export function walletCopy(tone: WalletTone, savingsTier?: SavingsTier | null): WalletCopy {
+  if (tone !== "savings") return WALLET_META[tone];
+  const info = savingsTierInfo(savingsTier);
+  return {
+    ...WALLET_META.savings,
+    label: info.label,
+    short: info.id === "traditional" ? info.label : info.shortLabel,
+  };
+}
+
+export function walletLabel(wallet: Wallet, savingsTier?: SavingsTier | null): string {
+  return walletCopy(WALLET_FROM_KIND[wallet], savingsTier).label;
+}
+
+export function walletShort(wallet: Wallet, savingsTier?: SavingsTier | null): string {
+  return walletCopy(WALLET_FROM_KIND[wallet], savingsTier).short;
 }

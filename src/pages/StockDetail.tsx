@@ -3,7 +3,7 @@ import { ArrowLeft, Newspaper } from "lucide-react";
 import FictionalBadge from "../components/FictionalBadge.tsx";
 import PriceChart from "../components/PriceChart.tsx";
 import TradePanel from "../components/TradePanel.tsx";
-import { nextDividend } from "../data/dividends.ts";
+import { dividendPolicy, nextDividend } from "../data/dividends.ts";
 import { eventsBetween, eventTags, type InstrumentId } from "../data/events.ts";
 import { FUNDS } from "../data/funds.ts";
 import { STOCKS } from "../data/stocks.ts";
@@ -21,6 +21,9 @@ interface Fact {
 }
 
 function dividendFacts(id: string, day: number): Fact[] {
+  if (dividendPolicy(id) === null) {
+    return [{ label: "Cash payout", value: "No scheduled cash payout in simulator" }];
+  }
   const upcoming = nextDividend(id, day);
   if (!upcoming) return [];
   return [
@@ -146,7 +149,9 @@ export default function StockDetail() {
       { label: "52-Week Range", value: yearRange },
       { label: "Market Cap", value: formatCompactPeso(price * stock.sharesOutstanding) },
       { label: "P/E Ratio", value: (price / stock.eps).toFixed(1) },
-      { label: reit ? "Distribution Yield" : "Dividend Yield", value: `${(stock.dividendYield * 100).toFixed(1)}%` },
+      ...(dividendPolicy(instrument.ticker) !== null
+        ? [{ label: reit ? "Illustrative Distribution Yield" : "Illustrative Dividend Yield", value: `${(stock.dividendYield * 100).toFixed(1)}%` }]
+        : []),
       { label: "Volume", value: formatCompactCount(stats.volume) },
       ...dividendFacts(instrument.ticker, state.day),
     ];

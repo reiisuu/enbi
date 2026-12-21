@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Check, Share2, Sprout } from "lucide-react";
-import { SAVINGS_TIERS } from "../data/savings.ts";
 import { formatLongDate } from "../lib/calendar.ts";
 import { formatPeso, formatSignedPct, formatSignedPeso } from "../lib/format.ts";
 import type { Recap } from "../lib/simulate.ts";
+import { walletCopy } from "../lib/wallets.ts";
 
 function recapText(recap: Recap): string {
   const best = recap.best ? ` Best performer: ${recap.best.name}.` : "";
@@ -49,7 +49,7 @@ export default function RecapCard({ recap }: { recap: Recap }) {
     { label: "Net Worth", value: formatPeso(recap.netWorth) },
     { label: "Dividends Earned", value: formatPeso(recap.dividendsEarned) },
     { label: "HYSA Delta", value: formatSignedPeso(recap.savingsDelta) },
-    { label: "Tier", value: SAVINGS_TIERS[recap.savingsTier].shortLabel },
+    { label: "Tier", value: walletCopy("savings", recap.savingsTier).label },
     { label: "Paydays", value: String(recap.paydays) },
     { label: "Deposited", value: formatPeso(recap.deposited) },
     { label: "Gain", value: `${formatSignedPeso(recap.gain)} (${formatSignedPct(recap.gainPct)})` },
@@ -79,7 +79,7 @@ export default function RecapCard({ recap }: { recap: Recap }) {
         {rows.map((row) => (
           <div key={row.label} className="flex justify-between gap-4 py-2.5">
             <dt className="text-ink-muted">{row.label}</dt>
-            <dd className="text-right font-semibold tabular-nums">{row.value}</dd>
+            <dd className="min-w-0 text-right font-semibold tabular-nums">{row.value}</dd>
           </div>
         ))}
       </dl>

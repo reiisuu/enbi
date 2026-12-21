@@ -1,4 +1,4 @@
-import { FINAL_TAX_BPS } from "../data/savings.ts";
+import { FINAL_TAX_BPS, SAVINGS_TIERS } from "../data/savings.ts";
 
 /** Supported what-if horizons on the Projections tab. */
 export const PROJECTION_HORIZONS = [1, 3, 5, 10] as const;
@@ -8,7 +8,7 @@ export type ProjectionHorizon = (typeof PROJECTION_HORIZONS)[number];
 export const MONTHLY_PRESETS = [100_000, 300_000, 500_000, 1_000_000] as const;
 
 /** Typical PH digital-bank HYSA base rates (bps before the 20% final tax). */
-export const HYSA_RATE_PRESETS = [300, 350, 400] as const;
+export const HYSA_RATE_PRESETS = [...new Set([300, 350, SAVINGS_TIERS.hysa.rateBps])].sort((a, b) => a - b);
 
 /** Inputs for the what-if Projections tab. All money values are centavos. */
 export interface ProjectionInputs {
@@ -26,12 +26,12 @@ export interface ProjectionInputs {
   years: ProjectionHorizon;
   /**
    * HYSA yearly rate before tax, in basis points.
-   * Default 350 = 3.50% p.a. (≈2.80% net after 20% FWT).
+   * Default matches Live Sandbox HYSA (`SAVINGS_TIERS.hysa.rateBps`).
    */
   hysaRateBps: number;
   /**
    * Traditional bank yearly rate before tax, in basis points (may be fractional).
-   * Default 6.25 = 0.0625% p.a. (≈0.05% net after 20% FWT).
+   * Default matches Live Sandbox Traditional Bank (`SAVINGS_TIERS.traditional.rateBps`).
    */
   traditionalRateBps: number;
 }
@@ -68,8 +68,8 @@ export const DEFAULT_PROJECTION_INPUTS: ProjectionInputs = {
   monthlySavings: 300_000, // ₱3,000 / mo
   portfolioReturnPct: 8,
   years: 5,
-  hysaRateBps: 350,
-  traditionalRateBps: 6.25,
+  hysaRateBps: SAVINGS_TIERS.hysa.rateBps,
+  traditionalRateBps: SAVINGS_TIERS.traditional.rateBps,
 };
 
 /** Net yearly multiplier after the 20% final withholding tax on bank interest. */

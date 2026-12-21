@@ -17,7 +17,9 @@ export function formatCompactPeso(centavos: number): string {
 }
 
 export function formatSignedPeso(centavos: number): string {
-  return `${centavos >= 0 ? "+" : "−"}${formatPeso(Math.abs(centavos))}`;
+  const rounded = Math.round(centavos);
+  const amount = rounded === 0 ? 0 : rounded;
+  return `${amount >= 0 ? "+" : "−"}${formatPeso(Math.abs(amount))}`;
 }
 
 export function formatSignedPct(pct: number): string {

@@ -267,7 +267,7 @@ export const MODULES: readonly Module[] = [
         title: "Mixing for a Smoother Ride",
         body: [
           "Combining safe savings, dividend payers, and an index fund smooths out the ride when one of them has a bad month.",
-          "In the Enbi Sandbox, try the Diversified preset and watch how the funds react differently to the same headline.",
+          "In the Enbi Market, buy Safe Saver, Dividend Builder, and Growth Index: Dividend Builder and Growth Index can move on shared news headlines, while Safe Saver stays steady and only reacts to its yearly MP2 dividend headline.",
           "Stay invested for years, not weeks. Diversification works best when you give it time.",
         ],
         keyIdea: "A mix of different investments lowers risk, but it works best over many years.",

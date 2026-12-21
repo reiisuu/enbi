@@ -1,3 +1,5 @@
+import { formatRate, SAVINGS_TIERS } from "./savings.ts";
+
 export const HERO = {
   label: "Free Philippine Investing Simulator",
   headline: ["Turn Your Bets", "Into Assets."],
@@ -7,9 +9,9 @@ export const HERO = {
 } as const;
 
 export const MARKET_PILLS = [
-  { label: "ANIT", detail: "+2.4%", tone: "up" },
-  { label: "HYSA", detail: "4.0%", tone: "neutral" },
-  { label: "TALA", detail: "+1.8%", tone: "up" },
+  { label: "ANIT · REIT", detail: "", tone: "neutral" },
+  { label: "HYSA", detail: formatRate(SAVINGS_TIERS.hysa.rateBps), tone: "neutral" },
+  { label: "TALA · REIT", detail: "", tone: "neutral" },
 ] as const;
 
 export const FINAL_CTA = {

@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { Landmark, PiggyBank, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { formatPeso, formatSignedPct, formatSignedPeso } from "../lib/format.ts";
 import { holdings, invested, savingsDelta, type SimState } from "../lib/simulate.ts";
-import { WALLET_META, type WalletTone } from "../lib/wallets.ts";
+import { walletCopy, type WalletTone } from "../lib/wallets.ts";
+import type { SavingsTier } from "../data/savings.ts";
 
 interface Props {
   state: SimState;
@@ -12,25 +13,27 @@ interface Props {
 
 function WalletCard({
   tone,
+  savingsTier,
   icon: Icon,
   value,
   meta,
   action,
 }: {
   tone: WalletTone;
+  savingsTier: SavingsTier;
   icon: LucideIcon;
   value: string;
   meta: ReactNode;
   action?: ReactNode;
 }) {
-  const colors = WALLET_META[tone];
+  const colors = walletCopy(tone, savingsTier);
   return (
     <div className="card relative overflow-hidden p-4 sm:p-5">
-      <dt className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full" style={{ backgroundColor: colors.accent }} aria-hidden="true" />
-          <Icon className="size-3.5" aria-hidden="true" />
-          <span className="text-ink">{colors.label}</span>
+      <dt className="flex min-w-0 items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors.accent }} aria-hidden="true" />
+          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 text-ink">{colors.label}</span>
         </span>
         {action}
       </dt>
@@ -46,11 +49,14 @@ export default function SummaryCards({ state, onPayday }: Props) {
   const gain = value - cost;
   const gainPct = cost === 0 ? 0 : (gain / cost) * 100;
   const delta = savingsDelta(state);
+  const savingsShown = state.savingsTier === "traditional" ? (delta === 0 ? 0 : -delta) : delta;
+  const savingsSuffix = state.savingsTier === "traditional" ? "vs. HYSA" : "vs. Traditional Bank";
 
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <WalletCard
         tone="invested"
+        savingsTier={state.savingsTier}
         icon={TrendingUp}
         value={formatPeso(value)}
         meta={
@@ -61,6 +67,7 @@ export default function SummaryCards({ state, onPayday }: Props) {
       />
       <WalletCard
         tone="brokerage"
+        savingsTier={state.savingsTier}
         icon={Wallet}
         value={formatPeso(state.investingCash)}
         meta={<span>Buying Power</span>}
@@ -72,16 +79,18 @@ export default function SummaryCards({ state, onPayday }: Props) {
       />
       <WalletCard
         tone="savings"
+        savingsTier={state.savingsTier}
         icon={PiggyBank}
         value={formatPeso(state.savingsBalance)}
         meta={
-          <span className={`font-semibold tabular-nums ${delta >= 0 ? "text-positive" : "text-negative"}`}>
-            {formatSignedPeso(delta)} vs. Bank
+          <span className={`font-semibold tabular-nums ${savingsShown >= 0 ? "text-positive" : "text-negative"}`}>
+            {formatSignedPeso(savingsShown)} {savingsSuffix}
           </span>
         }
       />
       <WalletCard
         tone="bank"
+        savingsTier={state.savingsTier}
         icon={Landmark}
         value={formatPeso(state.bankBalance)}
         meta={<span>Payroll wallet</span>}

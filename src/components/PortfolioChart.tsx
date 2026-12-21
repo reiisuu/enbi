@@ -1,43 +1,51 @@
 import { useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { SavingsTier } from "../data/savings.ts";
 import { dateForDay, formatShortDate } from "../lib/calendar.ts";
 import { SERIES_COLORS, thin, tooltipStyle } from "../lib/chart.ts";
 import { formatCompactPeso, formatPeso } from "../lib/format.ts";
 import { valueSeries, type SimState, type ValuePoint } from "../lib/simulate.ts";
+import { walletCopy } from "../lib/wallets.ts";
 import RangeTabs, { type Range } from "./RangeTabs.tsx";
 
 type SeriesKey = Exclude<keyof ValuePoint, "day">;
 
-const SUMMARY_LINES: readonly { key: SeriesKey; label: string }[] = [
-  { key: "bank", label: "Bank Account" },
-  { key: "savings", label: "HYSA Savings" },
-  { key: "investingCash", label: "Brokerage Cash" },
-  { key: "invested", label: "Invested" },
-];
+function summaryLines(savingsTier: SavingsTier): readonly { key: SeriesKey; label: string }[] {
+  return [
+    { key: "bank", label: "Bank Account" },
+    { key: "savings", label: walletCopy("savings", savingsTier).label },
+    { key: "investingCash", label: "Brokerage Cash" },
+    { key: "invested", label: "Invested" },
+  ];
+}
 
-const SERIES: readonly { key: SeriesKey; label: string }[] = [
-  { key: "bank", label: "Bank Account" },
-  { key: "savings", label: "HYSA Savings" },
-  { key: "investingCash", label: "Brokerage Cash" },
-  { key: "safe-saver", label: "Safe Saver" },
-  { key: "dividend-builder", label: "Dividend Builder" },
-  { key: "growth-index", label: "Growth Index" },
-  { key: "stocks", label: "Stocks and REITs" },
-  { key: "deposited", label: "Deposited" },
-];
+function seriesList(savingsTier: SavingsTier): readonly { key: SeriesKey; label: string }[] {
+  return [
+    { key: "bank", label: "Bank Account" },
+    { key: "savings", label: walletCopy("savings", savingsTier).label },
+    { key: "investingCash", label: "Brokerage Cash" },
+    { key: "safe-saver", label: "Safe Saver" },
+    { key: "dividend-builder", label: "Dividend Builder" },
+    { key: "growth-index", label: "Growth Index" },
+    { key: "stocks", label: "Stocks and REITs" },
+    { key: "deposited", label: "Deposited" },
+  ];
+}
 
-const LABELS: Record<SeriesKey, string> = {
-  total: "Net Worth",
-  bank: "Bank Account",
-  savings: "HYSA Savings",
-  investingCash: "Brokerage Cash",
-  invested: "Invested Portfolio",
-  deposited: "Deposited",
-  stocks: "Stocks and REITs",
-  "safe-saver": "Safe Saver",
-  "dividend-builder": "Dividend Builder",
-  "growth-index": "Growth Index",
-};
+function seriesLabels(savingsTier: SavingsTier): Record<SeriesKey, string> {
+  return {
+    total: "Net Worth",
+    bank: "Bank Account",
+    savings: walletCopy("savings", savingsTier).label,
+    investingCash: "Brokerage Cash",
+    invested: "Invested Portfolio",
+    deposited: "Deposited",
+    stocks: "Stocks and REITs",
+    "safe-saver": "Safe Saver",
+    "dividend-builder": "Dividend Builder",
+    "growth-index": "Growth Index",
+  };
+}
 
 const RANGES: readonly Range[] = [
   { label: "1M", days: 30 },
@@ -64,6 +72,10 @@ export default function PortfolioChart({ state }: { state: SimState }) {
     });
   }
 
+  const savingsTier = state.savingsTier;
+  const SUMMARY_LINES = summaryLines(savingsTier);
+  const SERIES = seriesList(savingsTier);
+  const LABELS = seriesLabels(savingsTier);
   const nameOf = (key: string) => LABELS[key as SeriesKey] ?? key;
 
   return (

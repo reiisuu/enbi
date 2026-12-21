@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINAL_TAX_BPS } from "../data/savings.ts";
+import { FINAL_TAX_BPS, SAVINGS_TIERS } from "../data/savings.ts";
 import {
   DEFAULT_PROJECTION_INPUTS,
   monthlyInterestOn,
@@ -68,7 +68,8 @@ describe("projectCashflows", () => {
     expect(series.final.portfolio).toBe(12 * 200_000);
     expect(series.final.hysa).toBe(0);
     expect(DEFAULT_PROJECTION_INPUTS.years).toBe(5);
-    expect(DEFAULT_PROJECTION_INPUTS.hysaRateBps).toBe(350);
-    expect(DEFAULT_PROJECTION_INPUTS.traditionalRateBps).toBe(6.25);
+    expect(DEFAULT_PROJECTION_INPUTS.hysaRateBps).toBe(SAVINGS_TIERS.hysa.rateBps);
+    expect(DEFAULT_PROJECTION_INPUTS.traditionalRateBps).toBe(SAVINGS_TIERS.traditional.rateBps);
+    expect(DEFAULT_PROJECTION_INPUTS.hysaRateBps - DEFAULT_PROJECTION_INPUTS.traditionalRateBps).toBe(375);
   });
 });

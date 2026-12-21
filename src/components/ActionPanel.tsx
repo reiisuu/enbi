@@ -17,7 +17,7 @@ import {
   type SimState,
   type Wallet,
 } from "../lib/simulate.ts";
-import { WALLET_FROM_KIND, WALLET_META, walletLabel } from "../lib/wallets.ts";
+import { WALLET_FROM_KIND, WALLET_META, walletCopy, walletLabel, walletShort } from "../lib/wallets.ts";
 
 interface Props {
   state: SimState;
@@ -103,7 +103,7 @@ export default function ActionPanel({
     event.preventDefault();
     if (amount === null || error !== null) return;
     onTransfer(from, to, amount);
-    setMessage(`Transferred ${formatPeso(amount)} to ${walletLabel(to)}.`);
+    setMessage(`Transferred ${formatPeso(amount)} to ${walletLabel(to, state.savingsTier)}.`);
     setText("");
   }
 
@@ -114,13 +114,13 @@ export default function ActionPanel({
       return;
     }
     onTransfer(from, to, cents);
-    setMessage(`Transferred ${formatPeso(cents)} to ${walletLabel(to)}.`);
+    setMessage(`Transferred ${formatPeso(cents)} to ${walletLabel(to, state.savingsTier)}.`);
     setText("");
   }
 
   const actionLabel =
     amount !== null && amount > 0 && routeOk
-      ? `Transfer ${formatPeso(amount)} to ${WALLET_META[WALLET_FROM_KIND[to]].short}`
+      ? `Transfer ${formatPeso(amount)} to ${walletShort(to, state.savingsTier)}`
       : "Transfer";
 
   return (
@@ -230,11 +230,11 @@ export default function ActionPanel({
                 role="radio"
                 aria-checked={active}
                 onClick={() => onTier(id)}
-                className={`rounded-xl border px-3 py-2.5 text-left text-sm font-semibold ${
+                className={`min-w-0 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold ${
                   active ? "border-primary bg-brand-soft text-brand-ink" : "border-line text-ink-muted hover:text-ink"
                 }`}
               >
-                {item.shortLabel}
+                <span className="block break-words">{walletShort("savings", id)}</span>
                 <span className="mt-0.5 block text-xs font-medium tabular-nums opacity-90">{formatRate(item.rateBps)}</span>
               </button>
             );
@@ -247,7 +247,7 @@ export default function ActionPanel({
               <p className="text-xs font-semibold text-ink-muted">From</p>
               <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
                 <Dot wallet={from} />
-                {walletLabel(from)}
+                {walletLabel(from, state.savingsTier)}
               </p>
               <p className="mt-0.5 text-xs tabular-nums text-ink-muted">{formatPeso(walletBalance(state, from))}</p>
             </div>
@@ -265,7 +265,7 @@ export default function ActionPanel({
               <p className="text-xs font-semibold text-ink-muted">To</p>
               <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
                 <Dot wallet={to} />
-                {walletLabel(to)}
+                {walletLabel(to, state.savingsTier)}
               </p>
               <p className="mt-0.5 text-xs tabular-nums text-ink-muted">{formatPeso(walletBalance(state, to))}</p>
             </div>
@@ -281,18 +281,18 @@ export default function ActionPanel({
                   role="radio"
                   aria-checked={active}
                   onClick={() => selectRoute(item.from, item.to)}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold ${
+                  className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold ${
                     active ? "border-primary bg-surface shadow-sm" : "border-line text-ink-muted hover:text-ink"
                   }`}
                 >
                   <Dot wallet={item.from} />
-                  <span style={{ color: active ? WALLET_META[WALLET_FROM_KIND[item.from]].ink : undefined }}>
-                    {WALLET_META[WALLET_FROM_KIND[item.from]].short}
+                  <span style={{ color: active ? walletCopy(WALLET_FROM_KIND[item.from], state.savingsTier).ink : undefined }}>
+                    {walletShort(item.from, state.savingsTier)}
                   </span>
                   <span aria-hidden="true">→</span>
                   <Dot wallet={item.to} />
-                  <span style={{ color: active ? WALLET_META[WALLET_FROM_KIND[item.to]].ink : undefined }}>
-                    {WALLET_META[WALLET_FROM_KIND[item.to]].short}
+                  <span style={{ color: active ? walletCopy(WALLET_FROM_KIND[item.to], state.savingsTier).ink : undefined }}>
+                    {walletShort(item.to, state.savingsTier)}
                   </span>
                 </button>
               );
